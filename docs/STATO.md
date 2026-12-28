@@ -20,9 +20,9 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni applicate, da riverificare insieme alla fase 3 |
-| Fase 3: PCB | pcb-engineer | `hardware/` | sbrogliato, DRC 0 errori, export rigenerati alle 21:54 del 28/12; verifica indipendente in corso (fasi 1 e 3 insieme) |
+| Fase 3: PCB | pcb-engineer | `hardware/` | verifica su `349aac3` FAIL: rame corretto, ma sagoma XH di J17 capovolta (3V3/GND scambiati col cavo v1.0) e manca `docs/PRIMA-DI-ORDINARE.md`; correzioni in corso. NON ordinare |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (76 controlli); verificatore insieme alla base |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | corretti B1, B2, B3 e guasti ripetuti; `check.py` verde (113 test native); seconda verifica in corso |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | seconda verifica su `a9d912c` FAIL: B4 radio accesa dopo guasti ripetuti, B5 configurazione non riletta; correzioni in corso |
 | Fase 4b: CAD base | cad-engineer | `cad/` | in corso |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
