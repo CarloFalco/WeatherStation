@@ -1,5 +1,7 @@
 # Cablaggio di pannello, batteria e INA3221
 
+> **In revisione (D-036)**: i collegamenti qui sotto passeranno da morsetti a vite sul PCB. Lo schema elettrico resta lo stesso; questo file sarà aggiornato con i nomi dei morsetti.
+
 Stato: `progettato`. Fonti: `docs/spec/01-elettronica.md` (Alimentazione), `hardware/README.md`.
 
 Il pannello **non si collega al PCB**: va al caricatore, passando per l'INA3221. Al PCB arriva solo l'uscita della batteria, su J10.

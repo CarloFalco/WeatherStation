@@ -28,6 +28,9 @@ La distanza tra le due file va presa dal disegno meccanico/DXF ufficiale Espress
 ## Alimentazione
 Catena: pannello -> [INA CH3] -> caricabatterie solare 1S (modulo esterno) -> [INA CH2] -> batteria;
 uscita batteria -> [INA CH1] -> connettore VBAT del PCB -> fusibile ripristinabile -> LDO MCP1700-3302E (TO-92) -> 3V3.
+- Tutti i cavi di potenza arrivano a morsetti a vite sul PCB (D-036): PANNELLO, CARICATORE (ingresso e uscita batteria), BATTERIA, INA3221 (CH1, CH2, CH3, ciascuno IN+ e IN-). La catena sopra si chiude con le piste; il modulo INA3221 resta esterno e il suo cavo RJ (J12) porta solo VS, SDA, SCL, GND.
+- I negativi di pannello, caricatore e batteria stanno sulla rete del negativo batteria, a monte della protezione da inversione, MAI sul GND del PCB (D-016).
+- La batteria ha anche il connettore polarizzato J10, in alternativa al morsetto. Un jumper per canale scavalca lo shunt se l'INA3221 non è montato (D-021).
 - NESSUN boost a 5 V: nessun componente del progetto lo richiede.
 - Protezione da inversione di polarità con perdita minima (connettore polarizzato obbligatorio).
 - La scheda va alimentata sul lato MODULO, escludendo LDO, bridge USB e LED di bordo. La DevKit ha il jumper J5 che separa il modulo dalle periferiche: verificare sullo schema (versione indicata in serigrafia) da che lato di J5 si trova il pin 3V3 di J1. Se è sul lato periferiche, prevedere sul PCB un pad VMOD da collegare al lato modulo di J5.
