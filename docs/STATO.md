@@ -20,7 +20,7 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni applicate, da riverificare insieme alla fase 3 |
-| Fase 3: PCB | pcb-engineer | `hardware/` | in corso: morsetti a vite per la potenza (D-036, richiesta utente) e correzioni della verifica su `349aac3` (sagoma XH di J17, `docs/PRIMA-DI-ORDINARE.md`, N1-N5); poi verifica completa. NON ordinare |
+| Fase 3: PCB | pcb-engineer | `hardware/` | INTERROTTO dal limite d'uso (28/12 sera) durante lo sbroglio con i morsetti a vite (D-036): i file in `hardware/` NON committati sono a metà, ultimo stato coerente nel commit `aa2566d`. Da finire: sbroglio, correzioni della verifica (sagoma XH di J17, `docs/PRIMA-DI-ORDINARE.md`, N1-N5), export, poi verifica completa. NON ordinare |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (76 controlli); verificatore insieme alla base |
 | Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | seconda verifica su `a9d912c` FAIL: B4 radio accesa dopo guasti ripetuti, B5 configurazione non riletta; correzioni in corso |
 | Fase 4b: CAD base | cad-engineer | `cad/` | parte indipendente dalla scheda pronta (`check.py --solo base --no-render` verde secondo l'agente); in attesa della nuova `hardware/meccanica.yaml`, poi check completo e render. Limite PCB: circa 113x130 mm, morsetti sul bordo alto |
