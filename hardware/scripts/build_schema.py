@@ -8,24 +8,24 @@ SCH = HW / f"{PROJ}.kicad_sch"
 FAB = HW / "fab"
 LOCK = HW / f"~{PROJ}.kicad_pro.lck"
 FAB.mkdir(exist_ok=True)
-FIELDS = "Reference,Value,Footprint,MPN,Datasheet,Nota,Da_confermare,${QUANTITY}"
+FIELDS = "Reference,Value,Footprint,MPN,Datasheet,Nota,Da_confermare,${QUANTITY},${DNP}"
 STEPS = [
     [sys.executable, S / "gen_librerie.py"],
     [sys.executable, S / "gen_schema.py"],
     [CLI, "sch", "erc", "--severity-all", "--exit-code-violations", "-o", FAB / "erc.rpt", SCH],
     [sys.executable, S / "verifica_netlist.py"],
     [CLI, "sch", "export", "pdf", "-o", FAB / f"{PROJ}_schema.pdf", SCH],
-    [CLI, "sch", "export", "bom", "--fields", FIELDS, "--labels", "Rif,Valore,Footprint,Codice,Datasheet,Nota,Da confermare,Qta",
-     "--group-by", "Value,Footprint,MPN", "--ref-range-delimiter", "", "-o", FAB / f"{PROJ}_bom.csv", SCH],
+    [CLI, "sch", "export", "bom", "--fields", FIELDS, "--labels", "Rif,Valore,Footprint,Codice,Datasheet,Nota,Da confermare,Qta,Non montare",
+     "--group-by", "Value,Footprint,MPN,${DNP}", "--ref-range-delimiter", "", "-o", FAB / f"{PROJ}_bom.csv", SCH],
 ]
 for cmd in STEPS:
-    # "sch erc" a volte si blocca a CPU ferma, a prescindere dai file (causa non individuata): si riprova
+    # "sch erc" a volte si blocca, a prescindere dai file (causa non individuata): si riprova
     for prova in range(1, 21):
         try:
-            rc = subprocess.run([str(c) for c in cmd], timeout=30).returncode
+            rc = subprocess.run([str(c) for c in cmd], timeout=150 if cmd[0] == CLI else 400).returncode
             break
         except subprocess.TimeoutExpired:
-            print(f"timeout 30 s, tentativo {prova}: {cmd[1:3]}", flush=True)
+            print(f"timeout, tentativo {prova}: {cmd[1:3]}", flush=True)
             LOCK.unlink(missing_ok=True)   # lasciato dal processo appena terminato
             rc = "timeout"
     if rc:

@@ -12,7 +12,7 @@ PRETTY = HW / "lib/WeatherStation.pretty"
 
 # Ordine dei pin: schema DevKitC-1 v1.4 e v1.2, foglio 2, riquadro "Pin Header"
 J1 = ["3V3", "RST", "IO4", "IO5", "IO6", "IO7", "IO0", "IO1", "IO8", "IO10", "IO11", "IO2", "IO3", "5V", "GND", "NC"]
-J3 = ["GND", "IO16/TX", "IO17/RX", "IO15", "IO23", "IO22", "IO21", "IO20", "IO19", "IO18", "IO9", "GND", "IO13", "IO12", "GND", "NC"]
+J3 = ["GND", "IO16_TX", "IO17_RX", "IO15", "IO23", "IO22", "IO21", "IO20", "IO19", "IO18", "IO9", "GND", "IO13", "IO12", "GND", "NC"]
 LORA = [("GND", "power_in"), ("DIO0", "output"), ("RESET", "input"), ("NSS", "input"),
         ("SCK", "input"), ("MISO", "tri_state"), ("MOSI", "input"), ("3V3", "power_in")]
 
@@ -137,17 +137,19 @@ def gen_devkit():
     l, r, cx = -1.27, ROW + 1.27, ROW / 2
     b = [fprop("Reference", "REF**", cx, 9, "F.SilkS"), fprop("Value", "ESP32-C6-DevKitC-1", cx, 28, "F.Fab"),
          fprop("Datasheet", "", 0, 0, "F.Fab", True), fprop("Description", "", 0, 0, "F.Fab", True), ["attr", "through_hole"]]
-    b += [box(l - .11, top - .11, r + .11, bot + .11, "F.SilkS", 0.12), box(l, top, r, bot, "F.Fab", 0.1),
+    # lato USB aperto: sta a filo del bordo della scheda
+    b += [line(l - .11, top - .11, r + .11, top - .11, "F.SilkS", 0.12), line(l - .11, top - .11, l - .11, bot - .7, "F.SilkS", 0.12),
+          line(r + .11, top - .11, r + .11, bot - .7, "F.SilkS", 0.12), box(l, top, r, bot, "F.Fab", 0.1),
           box(cx - 9, top - 6.35, cx + 9, top, "F.Fab", 0.1), box(cx - 9, top - 6.35, cx + 9, top, "Dwgs.User", 0.15),
           text("ANTENNA: NIENTE RAME", cx, top - 3.2, "Dwgs.User", 0.9),
           box(l - .5, top - 6.85, r + .5, bot + .75, "F.CrtYd", 0.05),
-          text("ESP32-C6-DevKitC-1", cx, 11.43, "F.SilkS", 0.8), text("TOGLIERE J5", cx, 18, "F.SilkS", 1.2),
-          text("se JP1 e' chiuso", cx, 20.2, "F.SilkS"), text("UART", cx - 7.3, bot - 3, "F.SilkS"),
+          text("TOGLIERE J5", cx, 18, "F.SilkS", 1.5),
+          text("se JP1 e' chiuso", cx, 20.4, "F.SilkS"), text("UART", cx - 7.3, bot - 3, "F.SilkS"),
           text("USB", cx + 7.3, bot - 3, "F.SilkS"), text("${REFERENCE}", cx, 24, "F.Fab")]
     for i in range(16):
         b += [pad(f"J1-{i+1}", 0, i * P, 1.7, 1.0, i == 0), pad(f"J3-{i+1}", ROW, i * P, 1.7, 1.0, i == 0)]
-        b += [text(J1[i].replace("IO", ""), 2.6, i * P, "F.SilkS", 0.8),
-              text(J3[i].replace("IO", "").split("/")[0], ROW - 2.6, i * P, "F.SilkS", 0.8)]
+        b += [text(J1[i].replace("IO", ""), 2.6, i * P, "F.SilkS"),
+              text(J3[i].replace("IO", "").split("_")[0], ROW - 2.6, i * P, "F.SilkS")]
     pts = [(cx - 9, top - 6.35), (cx + 9, top - 6.35), (cx + 9, top), (cx - 9, top)]
     b.append(["zone", ["net", 0], ["net_name", Q("")], ["layers", Q("F.Cu"), Q("B.Cu")], ["name", Q("antenna_devkit")],
               ["hatch", "edge", 0.5], ["connect_pads", ["clearance", 0]], ["min_thickness", 0.25],
@@ -155,20 +157,31 @@ def gen_devkit():
                ["copperpour", "not_allowed"], ["footprints", "allowed"]],
               ["fill", ["thermal_gap", 0.5], ["thermal_bridge_width", 0.5]],
               ["polygon", ["pts", *[["xy", float(x), float(y)] for x, y in pts]]]])
+    b += [model("Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x16_P2.54mm_Vertical.step", (x, 0, 0)) for x in (0, ROW)]
     footprint("ESP32-C6-DevKitC-1", "ESP32-C6-DevKitC-1 su 2 strip femmina 1x16 passo 2,54, file a 22,86 mm. Fonte: "
               "docs/riferimenti/esp32-c6-devkitc-1_dimensions_v1.2.pdf", "ESP32-C6 DevKitC", b)
 
 
+def model(path, xyz=(0, 0, 0), rot=(0, 0, 0)):
+    return ["model", Q("${KICAD10_3DMODEL_DIR}/" + path), ["offset", ["xyz", *map(float, xyz)]], ["scale", ["xyz", 1, 1, 1]], ["rotate", ["xyz", *rot]]]
+
+
 def gen_lora():
-    # Header 1x08 passo 2,54 (spec 01). La v1.0 misurata sul PDF ha passo 2,50 (tipo JST XH, foro 1,1):
-    # foro 1,2 e piazzola 1,9 accettano entrambi (scarto massimo alle estremita' 0,14 mm con origine al centro).
-    b = [fprop("Reference", "REF**", 0, -2.8, "F.SilkS"), fprop("Value", "LoRa_SX1276_Header_1x08", 0, 21, "F.Fab"),
+    # Fila A: header 1x08 passo 2,54 (spec 01). Fila B: JST XH B8B-XH-A passo 2,50, come misurato sul PDF della v1.0.
+    # Stesso numero di pin = stessa rete: se ne monta una sola. Quote XH: footprint KiCad JST_XH_B8B-XH-A ruotato di 270 gradi.
+    XB = 5.4
+    b = [fprop("Reference", "REF**", -4.2, 8.89, "F.SilkS"), fprop("Value", "LoRa_SX1276_Header_1x08", 0, 24, "F.Fab"),
          fprop("Datasheet", "", 0, 0, "F.Fab", True), fprop("Description", "", 0, 0, "F.Fab", True), ["attr", "through_hole"],
          box(-1.33, -1.33, 1.33, 19.11, "F.SilkS", 0.12), box(-1.27, -1.27, 1.27, 19.05, "F.Fab", 0.1),
-         box(-1.8, -1.8, 1.8, 19.58, "F.CrtYd", 0.05), text("${REFERENCE}", 0, 8.89, "F.Fab", 1.0, 90)]
+         box(XB - 3.51, -2.56, XB + 2.46, 20.06, "F.SilkS", 0.12), box(XB - 3.4, -2.45, XB + 2.35, 19.95, "F.Fab", 0.1),
+         line(XB + 1.7, 0.75, XB + 1.7, 16.75, "F.SilkS", 0.12),
+         box(-1.8, -2.95, XB + 2.85, 20.45, "F.CrtYd", 0.05), text("${REFERENCE}", 0, 8.89, "F.Fab", 1.0, 90),
+         text("2,54", 0, -2.4, "F.SilkS"), text("XH 2,50", XB, -3.6, "F.SilkS")]
     for i, (n, _) in enumerate(LORA):
-        b += [pad(str(i + 1), 0, i * 2.54, 1.9, 1.2, i == 0), text(n, 3.6, i * 2.54, "F.SilkS", 0.8)]
-    footprint("LoRa_SX1276_Header_1x08", "Header 1x08 per modulo LoRa; DA CONFERMARE ingombro e passo del modulo reale",
+        b += [pad(str(i + 1), 0, i * 2.54, 1.7, 1.0, i == 0), pad(str(i + 1), XB, i * 2.5, 1.7, 1.0, i == 0),
+              text(n, XB + 5.4, i * 2.5, "F.SilkS")]
+    b.append(model("Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x08_P2.54mm_Vertical.step"))
+    footprint("LoRa_SX1276_Header_1x08", "Modulo LoRa 8 pin: strip 1x08 passo 2,54 oppure JST XH passo 2,50; DA CONFERMARE ingombro e ordine",
               "LoRa SX1276 header", b)
 
 
@@ -181,6 +194,17 @@ def gen_rj():
     for p in getall(fp, "property"):
         if p[1] == "Value":
             p[2] = Q("RJ_6P6C_v1.0")
+    # la presa sta a filo del bordo: la serigrafia si ferma prima (faccia a y = 10,84)
+    out = []
+    for x in fp:
+        if isinstance(x, list) and x[0] == "fp_line" and get(x, "layer")[1] == "F.SilkS":
+            ys = [get(x, k) for k in ("start", "end")]
+            if all(float(q[2]) > 10.3 for q in ys):
+                continue
+            for q in ys:
+                q[2] = str(min(float(q[2]), 10.2))
+        out.append(x)
+    fp[:] = out
     (PRETTY / "RJ_6P6C_v1.0.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
 
 

@@ -27,18 +27,25 @@ def uid(tag):
 _libs, lib_symbols = {}, {}
 
 
+def lib_symbol(lib, name):
+    """Legge un solo simbolo: le librerie standard sono di vari MB, interpretarle per intero e' lento."""
+    if lib not in _libs:
+        path = HW / "lib/WeatherStation.kicad_sym" if lib == "WeatherStation" else SHARE / f"symbols/{lib}.kicad_sym"
+        _libs[lib] = path.read_text(encoding="utf8")
+    t = _libs[lib]
+    i = t.index(f'\n\t(symbol "{name}"')
+    return parse(t[i:t.index("\n\t)", i) + 3])
+
+
 def load(lib_id):
     """Restituisce il simbolo appiattito (senza 'extends'), con nome completo di libreria."""
     if lib_id in lib_symbols:
         return lib_symbols[lib_id]
     lib, name = lib_id.split(":")
-    if lib not in _libs:
-        path = HW / "lib/WeatherStation.kicad_sym" if lib == "WeatherStation" else SHARE / f"symbols/{lib}.kicad_sym"
-        _libs[lib] = {s[1]: s for s in getall(parse(path.read_text(encoding="utf8")), "symbol")}
-    s = _libs[lib][name]
+    s = lib_symbol(lib, name)
     ext = get(s, "extends")
     if ext:
-        base = copy.deepcopy(_libs[lib][ext[1]])
+        base = lib_symbol(lib, ext[1])
         assert not get(base, "extends"), lib_id
         mine = {p[1]: p for p in getall(s, "property")}
         base = [mine.pop(x[1], x) if isinstance(x, list) and x[0] == "property" else x for x in base]
@@ -74,7 +81,7 @@ def eff(size=1.27, just=None, hide=False, bold=False):
 
 
 def place(lib_id, ref, value, x, y, rot=0, mirror=None, fp="", ds="", ref_at=(2.54, -1.27, "left"), val_at=(2.54, 1.27, "left"),
-          fields=None, in_bom=True, on_board=True, show_ref=True, show_val=True):
+          fields=None, dnp=False, in_bom=True, on_board=True, show_ref=True, show_val=True):
     sym = load(lib_id)
     a = math.radians(rot)
     c, s = round(math.cos(a)), round(math.sin(a))
@@ -98,7 +105,7 @@ def place(lib_id, ref, value, x, y, rot=0, mirror=None, fp="", ds="", ref_at=(2.
         return ["property", Q(k), Q(v), ["at", r2(x + dx), r2(y + dy), ang], eff(1.27, None if jj == "center" else jj, hide)]
     node = ["symbol", ["lib_id", Q(lib_id)], ["at", x, y, rot]] + ([["mirror", mirror]] if mirror else [])
     node += [["unit", 1], ["exclude_from_sim", "no"], ["in_bom", "yes" if in_bom else "no"], ["on_board", "yes" if on_board else "no"],
-             ["dnp", "no"], ["uuid", uid(ref)],
+             ["dnp", "yes" if dnp else "no"], ["uuid", uid(ref)],
              prop("Reference", ref, ref_at, not show_ref), prop("Value", value, val_at, not show_val),
              prop("Footprint", fp, (0, 0, "center"), True), prop("Datasheet", ds, (0, 0, "center"), True)]
     d = next((p[2] for p in getall(sym, "property") if p[1] == "Description"), "")
@@ -187,6 +194,7 @@ def flag(x, y, n):
 
 
 # ------------------------------------------------------------ componenti
+MPN_10U = "elettrolitico 10uF 25V bassa perdita (es. serie Nichicon UKL)"
 FP_R = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
 FP_C = "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
 FP_C10 = "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm"
@@ -198,8 +206,8 @@ V = dict(ref_at=(2.79, -1.27, "left"), val_at=(2.79, 1.27, "left"))
 H = dict(ref_at=(0, -2.29, "center"), val_at=(0, 2.54, "center"))
 
 
-def R(ref, val, x, y, rot=0):
-    place("Device:R", ref, val, x, y, rot, fp=FP_R, fields={"MPN": "film metallico 1% 1/4W"}, **(H if rot else V))
+def R(ref, val, x, y, rot=0, dnp=False):
+    place("Device:R", ref, val, x, y, rot, fp=FP_R, dnp=dnp, fields={"MPN": "film metallico 1% 1/4W"}, **(H if rot else V))
 
 
 def C(ref, val, x, y, note="ceramico X7R 50V passo 5 mm"):
@@ -224,7 +232,7 @@ def alimentazione():
     y = 40.64
     place("Connector_Generic:Conn_01x02", "J10", "VBAT JST-XH", 25.4, y, 0, "y", fp="Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
           ds="https://www.jst-mfg.com/product/pdf/eng/eXH.pdf", ref_at=(0, -3.81, "center"), val_at=(0, 6.35, "center"),
-          fields={"MPN": "B2B-XH-A", "Nota": "1 = +, 2 = -; polarizzato"})
+          fields={"MPN": "B2B-XH-A", "Nota": "1 = +, 2 = -; polarizzato", "Da_confermare": "polarita' dei cavi JST gia' crimpati: misurarla prima di collegare"})
     text("1 = +\n2 = -", 17.78, y - 1.27)
     place("Device:Polyfuse", "F1", "PTC 1A MF-RHT100", 43.18, y, 90, fp="Fuse:Fuse_Bourns_MF-RHT100",
           fields={"MPN": "Bourns MF-RHT100", "Da_confermare": "resistenza a freddo da misurare (obiettivo <= 0,3 ohm)"},
@@ -241,7 +249,7 @@ def alimentazione():
     wire(P("R1", 2), P("Q1", 1))
     TP("TP1", "VBAT", 66.04, y)
     power("VBAT", 74.93, y); flag(83.82, y, 1)
-    CP("C1", "10uF", 91.44, y + 3.81, FP_C10, "elettrolitico 10uF 25V bassa perdita (es. serie Nichicon UKL)")
+    CP("C1", "10uF", 91.44, y + 3.81, FP_C10, MPN_10U)
     C("C2", "1uF", 104.14, y + 3.81)
     place("Regulator_Linear:MCP1700x-330xxTO", "U2", "MCP1700-3302E/TO", 121.92, y, 0, "x", fp=FP_TO92, ds=RIF + "mcp1700_datasheet.pdf",
           ref_at=(0, -5.6, "center"), val_at=(0, -3.6, "center"), fields={"MPN": "MCP1700-3302E/TO", "Nota": "1=GND 2=VIN 3=VOUT"})
@@ -252,15 +260,15 @@ def alimentazione():
     wire(P("U2", 3), P("C3", 1), P("JP1", 1)); label("LDO_OUT", 138.43, y)
     TP("TP2", "3V3", 165.1, y)
     power("3V3", 173.99, y); flag(182.88, y, 2)
-    C("C5", "100nF", 190.5, y + 3.81)
-    wire(P("JP1", 2), P("TP2", 1), (173.99, y), (182.88, y), P("C5", 1))
-    for c in ("C1", "C2", "C3", "C5"):
+    wire(P("JP1", 2), P("TP2", 1), (173.99, y), (182.88, y))
+    for c in ("C1", "C2", "C3"):
         power("GND", *P(c, 2))
     power("GND", *P("U2", 1))
     text("Q1: batteria invertita -> canale e diodo chiusi, il GND del PCB resta scollegato.\n"
          "Il negativo batteria NON deve toccare il GND del PCB altrove (INA3221: GND solo dal connettore RJ).", 76.2, 58.42)
     text("JP1 CHIUSO = alimentazione dal PCB: il ponticello J5 della DevKit va TOLTO.\n"
-         "JP1 APERTO = programmazione via USB con J5 montato.   C5 vicino al pin 3V3 di U1.", 76.2, 66.04)
+         "JP1 APERTO = programmazione via USB con J5 montato (tabella delle combinazioni nel README).\n"
+         "MAI JP1 chiuso + J5 montato + USB: con batteria assente o scarica VOUT di U2 supera VIN + 0,3 V.", 76.2, 66.04)
 
 
 def ramo_sensori():
@@ -280,7 +288,7 @@ def ramo_sensori():
     wire(P("R4", 2), P("R5", 2), P("Q3", 2))
     e, k = P("Q3", 1), P("Q3", 3)
     wire(e, (e[0], 93.98), P("R5", 1)); power("3V3", *P("R5", 1))
-    CP("C7", "10uF", 114.3, y + 3.81, FP_C10, "elettrolitico 10uF 25V bassa perdita (es. serie Nichicon UKL)")
+    CP("C7", "10uF", 114.3, y + 3.81, FP_C10, MPN_10U)
     C("C8", "100nF", 127, y + 3.81)
     place("Device:D_Zener", "D11", "SA5.0A", 142.24, y + 3.81, 270, fp="Diode_THT:D_DO-15_P10.16mm_Horizontal", ds=DSH + "sa5.0a_datasheet.pdf",
           fields={"MPN": "SA5.0A (TVS unidirezionale DO-15)", "Nota": "1=K; solo su ramo commutato (perdita fino a 600 uA)"}, **V)
@@ -291,13 +299,25 @@ def ramo_sensori():
     text("R3 obbligatorio (D-009): GPIO10 e' in alta\nimpedenza in deep sleep, il ramo resta spento.", 137.16, 88.9)
 
 
-def ingresso(x0, y, sig, ext, rail, rs, diodes, pull=None, cap=None):
+def ingresso(x0, y, sig, ext, rail, rs, diodes, pull=None, cap=None, sel=None, down=None):
     """MCU - [pull-up] - [C] - R serie - coppia di diodi - connettore."""
     pts = [(x0, y)]
     label(sig, x0, y)
     if pull:
         ref, val = pull
-        R(ref, val, x0 + 17.78, y - 3.81); power(rail, *P(ref, 1)); pts.append(P(ref, 2))
+        R(ref, val, x0 + 17.78, y - 3.81, dnp=bool(sel)); pts.append(P(ref, 2))
+        if sel:      # resistenza non montata, capo alto scelto da un ponticello a 3 poli
+            place("Jumper:Jumper_3_Open", sel, "PULL-UP ANEMO", x0 + 17.78, y - 11.43, fp="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+                  ref_at=(0, -8.2, "center"), val_at=(0, -6.2, "center"),
+                  fields={"MPN": "strip 1x03 + ponticello", "Nota": "1-2: 3V3 fisso; 2-3: 3V3_SW; aperto (default): pull-up interno di GPIO3"})
+            assert P(sel, 2) == P(ref, 1)
+            a, b = P(sel, 1), P(sel, 3)
+            wire(a, (a[0] - 5.08, a[1])); power("3V3", a[0] - 5.08, a[1]); wire(b, (b[0] + 5.08, b[1])); power("3V3_SW", b[0] + 5.08, b[1])
+            text("NON MONTATA", x0 + 20.57, y - 1.27, 1.0)
+        else:
+            power(rail, *P(ref, 1))
+    if down:
+        R(*down, x0 + 15.24, y + 3.81); power("GND", *P(down[0], 2)); pts.append(P(down[0], 1))
     if cap:
         C(cap[0], cap[1], x0 + 26.67, y + 3.81); power("GND", *P(cap[0], 2)); pts.append(P(cap[0], 1))
     R(rs[0], rs[1], x0 + 40.64, y, 90)
@@ -313,25 +333,26 @@ def ingressi():
     block("3. INGRESSI E BUS VERSO I CAVI  (filtro, serie, clamp ESD 1N4148)", 12.7, 132.08, 200.66, 233.68)
     a, b = 17.78, 109.22
     ingresso(a, 152.4, "RAIN", "RAIN_EXT", "3V3", ("R9", "1k"), ("D1", "D2"), ("R8", "47k"), ("C9", "100nF"))
-    ingresso(a, 180.34, "ANEMO", "ANEMO_EXT", "3V3", ("R11", "1k"), ("D3", "D4"), ("R10", "100k"), ("C10", "10nF"))
+    ingresso(a, 185.42, "ANEMO", "ANEMO_EXT", "3V3", ("R11", "1k"), ("D3", "D4"), ("R10", "100k"), ("C10", "10nF"), sel="JP4")
     ingresso(b, 152.4, "I2C_SDA", "SDA_EXT", "3V3_SW", ("R14", "100"), ("D5", "D6"), ("R13", "4k7"))
     ingresso(b, 180.34, "I2C_SCL", "SCL_EXT", "3V3_SW", ("R16", "100"), ("D7", "D8"), ("R15", "4k7"))
-    ingresso(b, 208.28, "SOIL_ADC", "SOIL_EXT", "3V3_SW", ("R17", "1k"), ("D9", "D10"), None, ("C11", "100nF"))
-    y = 208.28
+    ingresso(b, 208.28, "SOIL_ADC", "SOIL_EXT", "3V3_SW", ("R17", "1k"), ("D9", "D10"), None, ("C11", "100nF"), down=("R21", "1M"))
+    y = 212.09
     label("BTN_RESET", a, y)
     R("R12", "47k", a + 17.78, y - 3.81); power("3V3", *P("R12", 1))
     C("C12", "100nF", a + 26.67, y + 3.81); power("GND", *P("C12", 2))
-    place("Switch:SW_Push", "SW1", "RESET CONTATORI", a + 45.72, y, fp="Button_Switch_THT:SW_PUSH_6mm", ref_at=(0, -5.6, "center"),
-          val_at=(0, -3.6, "center"), fields={"MPN": "pulsante 6x6 mm THT"})
+    place("Switch:SW_Push", "SW1", "RESET CONFIG 3 s", a + 45.72, y, fp="Button_Switch_THT:SW_PUSH_6mm", ref_at=(0, -5.6, "center"),
+          val_at=(0, -3.6, "center"), fields={"MPN": "pulsante 6x6 mm THT", "Nota": "premuto 3 s ripristina la configurazione di default (spec 02)"})
     wire((a, y), P("R12", 2), P("C12", 1), P("SW1", 1))
     s = P("SW1", 2); wire(s, (s[0], y + 2.54)); power("GND", s[0], y + 2.54)
-    text("ANEMO: 10 nF, non 100 nF (vedi hardware/README.md, calcolo della frequenza massima).", a, 222.25)
-    text("SDA/SCL: tenere GPIO6 e GPIO7 in alta impedenza quando SENS_EN = 0 (altrimenti alimentano 3V3_SW dai diodi).", a, 226.06)
+    text("ANEMO: pull-up interno di GPIO3 solo durante la misura (D-020): il rotore puo' fermarsi col reed chiuso. R10 e JP4 sono l'alternativa esterna.\n"
+         "JP4: 1-2 = 3V3 fisso (33 uA se il reed resta chiuso), 2-3 = 3V3_SW, aperto = pull-up interno (default). R21: senza sonda SOIL_ADC legge 0.", a, 225.5)
+    text("SDA/SCL: tenere GPIO6 e GPIO7 in alta impedenza quando SENS_EN = 0 (altrimenti alimentano 3V3_SW dai diodi).", a, 230.2)
 
 
 def devkit():
     block("4. ESP32-C6-DevKitC-1", 203.2, 15.24, 299.72, 97.79)
-    cx, cy = 251.46, 57.15
+    cx, cy = 251.46, 62.23
     place("WeatherStation:ESP32-C6-DevKitC-1", "U1", "ESP32-C6-DevKitC-1", cx, cy, fp="WeatherStation:ESP32-C6-DevKitC-1",
           ds=RIF + "esp32-c6-devkitc-1_schematic_v1.4.pdf", ref_at=(0, -23.0, "center"), val_at=(0, 23.2, "center"),
           fields={"MPN": "ESP32-C6-DevKitC-1 + 2 strip femmina 1x16", "Nota": "togliere J5 se JP1 e' chiuso"})
@@ -345,7 +366,10 @@ def devkit():
             x2 = x - 15.24 if left else x + 15.24
             wire((x, y), (x2, y)); label(sig[num], x2, y, "right" if left else "left")
         elif num == "J1-1":
-            wire((x, y), (x - 5.08, y)); power("3V3", x - 5.08, y)
+            wire((x, y), (x - 5.08, y), (x - 5.08, 24.13)); power("3V3", x - 5.08, 24.13)
+            CP("C17", "10uF", 232.41, 27.94, FP_C10, MPN_10U); C("C5", "100nF", 245.11, 27.94)
+            wire((x - 5.08, 24.13), P("C17", 1), P("C5", 1)); power("GND", *P("C17", 2)); power("GND", *P("C5", 2))
+            text("C17, C5 accanto a J1-1:\ncon J5 tolto il modulo\nperde C1 e C2 della DevKit.", 262.89, 22.86)
         elif num in ("J1-15", "J3-1", "J3-12", "J3-15"):
             pass
         else:
@@ -354,9 +378,9 @@ def devkit():
     bus = P("U1", "J3-1")[0] + 20.32
     for num in ("J3-1", "J3-12", "J3-15"):
         x, y = P("U1", num); wire((x, y), (bus, y))
-    wire((bus, P("U1", "J3-1")[1]), (bus, P("U1", "J3-12")[1]), (bus, P("U1", "J3-15")[1]), (bus, 80.01)); power("GND", bus, 80.01)
+    wire((bus, P("U1", "J3-1")[1]), (bus, P("U1", "J3-12")[1]), (bus, P("U1", "J3-15")[1]), (bus, 85.09)); power("GND", bus, 85.09)
     text("3V3 (J1-1) = rete ESP_3V3, lato modulo di J5 (schemi v1.2 e v1.4).\n"
-         "GPIO16/TX tocca il CP2102N spento: niente console UART0 in campo.", 205.74, 87.63)
+         "GPIO16/TX tocca il CP2102N spento: niente console UART0 in campo.", 205.74, 91.44)
 
 
 def lora():
@@ -364,7 +388,7 @@ def lora():
     cx, cy = 251.46, 121.92
     place("WeatherStation:LoRa_SX1276_8pin", "J17", "LoRa SX1276", cx, cy, fp="WeatherStation:LoRa_SX1276_Header_1x08", ds=RIF + "sx1276_datasheet.pdf",
           ref_at=(0, -13.2, "center"), val_at=(0, 13.4, "center"),
-          fields={"MPN": "breakout SX1276 868 MHz 8 pin", "Da_confermare": "passo header (v1.0 = 2,50), ingombro, ordine pin"})
+          fields={"MPN": "breakout SX1276 868 MHz 8 pin", "Da_confermare": "ingombro, ordine pin; fila A passo 2,54 oppure fila B JST XH 2,50 (v1.0)"})
     for n, s in ((2, "LORA_DIO0"), (3, "LORA_RST"), (4, "LORA_NSS"), (5, "LORA_SCK"), (6, "LORA_MISO"), (7, "LORA_MOSI")):
         x, y = P("J17", n); wire((x, y), (x - 15.24, y)); label(s, x - 15.24, y)
     x, y = P("J17", 1); wire((x, y), (x - 20.32, y), (x - 20.32, y + 2.54)); power("GND", x - 20.32, y + 2.54)
@@ -374,7 +398,7 @@ def lora():
     x, y = P("J17", 8)
     wire((x, y), (x, yr), P("C6", 1), P("C4", 1), (208.28, yr)); power("3V3", 208.28, yr)
     power("GND", *P("C4", 2)); power("GND", *P("C6", 2))
-    text("C4, C6 accanto al modulo.\nSempre alimentata: sleep via software.", 205.74, 162.56)
+    text("C4, C6 accanto al modulo.\nSempre alimentata: sleep via software.\nJ17: due file di fori in parallelo, passo 2,54 (strip) e 2,50 (JST XH come sulla v1.0).", 205.74, 162.56)
     # stati definiti in deep sleep (GPIO18/19/21 in alta impedenza)
     yb = 151.13
     for i, (ref, s, up) in enumerate((("R18", "LORA_NSS", True), ("R19", "LORA_SCK", False), ("R20", "LORA_MOSI", False))):
@@ -451,14 +475,35 @@ def get_fp(node):
     return next((p[2] for p in getall(node, "property") if p[1] == "Footprint"), "")
 
 
+def write_project():
+    """Progetto con regole di scheda: spec 04, piu' severe dei minimi JLCPCB."""
+    cls = lambda name, track, prio, clr=0.25: {"name": name, "clearance": clr, "track_width": track, "via_diameter": 0.8, "via_drill": 0.4,
+                                               "microvia_diameter": 0.3, "microvia_drill": 0.1, "diff_pair_width": 0.3, "diff_pair_gap": 0.25,
+                                               "priority": prio, "wire_width": 6, "bus_width": 12, "line_style": 0,
+                                               "schematic_color": "rgba(0, 0, 0, 0.000)", "pcb_color": "rgba(0, 0, 0, 0.000)"}
+    power_nets = ["GND", "3V3", "3V3_SW", "VBAT", "/LDO_OUT", "/BAT_N", "Net-(J10-Pin_1)"]
+    pro = {"board": {"design_settings": {
+               "defaults": {"silk_text_size_h": 1.0, "silk_text_size_v": 1.0, "silk_text_thickness": 0.15},
+               "rules": {"min_clearance": 0.25, "min_track_width": 0.3, "min_via_diameter": 0.7, "min_via_annular_width": 0.2,
+                         "min_through_hole_diameter": 0.3, "min_copper_edge_clearance": 0.5, "min_hole_clearance": 0.25,
+                         "min_hole_to_hole": 0.45, "min_text_height": 1.0, "min_text_thickness": 0.15, "min_silk_clearance": 0.0,
+                         "min_resolved_spokes": 2, "min_connection": 0.0}}},
+           "meta": {"filename": f"{PROJ}.kicad_pro", "version": 3},
+           "net_settings": {"classes": [cls("Default", 0.4, 2147483647), cls("Power", 1.0, 0)], "meta": {"version": 4},
+                            "netclass_assignments": None, "netclass_patterns": [{"netclass": "Power", "pattern": n} for n in power_nets]},
+           "sheets": [[ROOT_UUID, "Root"]], "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
+           "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []}, "text_variables": {}}
+    (HW / f"{PROJ}.kicad_pro").write_text(json.dumps(pro, indent=2) + "\n", encoding="utf8", newline="\n")
+
+
 def main():
     alimentazione(); ramo_sensori(); ingressi(); devkit(); lora(); varie(); rj()
     text("NOTE\n"
          "1. Solo componenti a foro passante. Nessun boost 5 V, nessun pull-up a 5 V.\n"
-         "2. Sempre alimentati (3V3): U1, radio, pull-up RAIN/ANEMO/BTN. Tutto il resto e' su 3V3_SW.\n"
+         "2. Sempre alimentati (3V3): U1, radio, pull-up RAIN/BTN. Tutto il resto e' su 3V3_SW.\n"
          "3. LED di alimentazione dei moduli esterni da rimuovere; AS5600 in modo 3,3 V; sonda terreno con uscita <= 3,3 V.\n"
          "4. Piedinature TO-92 verificate sui datasheet citati (tabella in hardware/README.md): altro produttore = ricontrollare.\n"
-         "5. DA CONFERMARE: connettori RJ (J11-J16), modulo LoRa (J17), resistenza di F1.", 15.24, 238.76)
+         "5. DA CONFERMARE: connettori RJ (J11-J16), modulo LoRa (J17), resistenza di F1, polarita' dei cavi JST per J10.", 15.24, 238.76)
     missing = {k for k in pinpos if not k[0].startswith("#")} - used_pins
     assert not missing, missing
     emit_wires()
@@ -479,11 +524,7 @@ def main():
         rows += [f'\t(lib (name "{n}")(type "KiCad")(uri "${{{var}}}/{n}{ext}")(options "")(descr "Libreria standard KiCad 10"))'
                  for n in sorted(libs - {"WeatherStation"})]
         (HW / f"{kind}-lib-table").write_text(f"({kind}_lib_table\n\t(version 7)\n" + "\n".join(rows) + "\n)\n", encoding="utf8", newline="\n")
-    pro = HW / f"{PROJ}.kicad_pro"
-    if not pro.exists():
-        pro.write_text(json.dumps({"meta": {"filename": pro.name, "version": 3}, "sheets": [[ROOT_UUID, "Root"]],
-                                   "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []}, "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},
-                                   "text_variables": {}}, indent=2) + "\n", encoding="utf8", newline="\n")
+    write_project()
     r = subprocess.run([str(CLI), "sch", "upgrade", "--force", str(out)], capture_output=True, text=True)
     print("schema generato:", out.name, "| componenti:", len({k[0] for k in pinpos if not k[0].startswith("#")}), "| sch upgrade:", r.returncode, r.stderr.strip())
 

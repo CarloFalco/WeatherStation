@@ -2,6 +2,7 @@
 
 Le tabelle sono lette dalla spec, non ricopiate qui. Controlla anche che i pin di ogni simbolo
 esistano come piazzole nel footprint assegnato. Uscita 1 se c'e' anche una sola differenza.
+I pin attesi derivano dalla spec e dai datasheet citati nel README.
 Uso: python hardware/scripts/verifica_netlist.py
 """
 import re
@@ -71,7 +72,7 @@ pinfn = {nd.get("pin"): nd.get("pinfunction", "") for nd in root.iter("node") if
 for n, pins in hdr.items():
     for p in pins:
         fn = re.sub(r"_\d+$|_J[13]-\d+$", "", pinfn.get(p, "?"))
-        check(fn.split("/")[0].replace("IO", "") == n, f"U1 {p}: simbolo '{fn}', spec '{n}'")
+        check(fn.split("_")[0].replace("IO", "") == n, f"U1 {p}: simbolo '{fn}', spec '{n}'")
 pinout = {r[0]: r[1] for r in table("## Pinout stazione")}
 check(len(pinout) == 13, f"tabella pinout: {len(pinout)} righe")
 for gpio, sig in pinout.items():
@@ -117,33 +118,75 @@ for item in lora.split(","):
     n, f = item.split()
     check(at("J17", n) == LN.get(f, "LORA_" + f), f"J17.{n}: atteso {f}, trovato {at('J17', n)}")
 
-# 4. valori e topologia prescritti (spec 01, D-008, D-009, D-012: ANEMO 10 nF)
-for a, b, kind, val in (("RAIN", "3V3", "R", "47k"), ("ANEMO", "3V3", "R", "100k"), ("BTN_RESET", "3V3", "R", "47k"),
-                        ("RAIN", "RAIN_EXT", "R", "1k"), ("ANEMO", "ANEMO_EXT", "R", "1k"), ("I2C_SDA", "3V3_SW", "R", "4k7"),
-                        ("I2C_SCL", "3V3_SW", "R", "4k7"), ("RAIN", "GND", "C", "100nF"), ("ANEMO", "GND", "C", "10nF"),
-                        ("BTN_RESET", "GND", "C", "100nF"), ("LDO_OUT", "3V3", "JP", "JP_PWR")):
-    f = link(a, b, kind)
-    check(len(f) == 1 and value[f[0]] == val, f"{a}-{b}: atteso un {kind} {val}, trovato {[(x, value[x]) for x in f]}")
-base, coll, pbase = at("Q2", 2), at("Q2", 3), at("Q3", 2)
-for a, b, val in (("SENS_EN", base, "10k"), (base, "GND", "100k"), (coll, pbase, "4k7"), (pbase, "3V3", "10k")):
-    f = link(a, b)
-    check(len(f) == 1 and value[f[0]] == val, f"interruttore: {a}-{b} atteso {val}, trovato {f}")
-check(at("Q2", 1) == "GND" and at("Q3", 1) == "3V3" and at("Q3", 3) == "3V3_SW", "emettitori/collettori Q2-Q3")
-check([at("U2", i) for i in (1, 2, 3)] == ["GND", "VBAT", "LDO_OUT"], "piedinatura U2 (1=GND 2=VIN 3=VOUT)")
-check(at("Q1", 2) == at("J10", 2) == "BAT_N" and at("Q1", 3) == "GND" and link(at("Q1", 1), "VBAT"), "Q1 G/D/S")
-check(link(at("J10", 1), "VBAT", "F"), "F1 non e' tra J10.1 e VBAT")
-for s, rail in (("RAIN_EXT", "3V3"), ("ANEMO_EXT", "3V3"), ("SDA_EXT", "3V3_SW"), ("SCL_EXT", "3V3_SW"), ("SOIL_EXT", "3V3_SW")):
-    d = [r for r in comp if r.startswith("D") and s in two(r)]
-    check(sorted(two(r) for r in d) == sorted([(rail, s), (s, "GND")]), f"diodi ESD su {s}: {[two(r) for r in d]}")
-check(two("D11") == ("3V3_SW", "GND"), "D11: catodo su 3V3_SW")
-for tp, n in (("TP1", "VBAT"), ("TP2", "3V3"), ("TP3", "3V3_SW"), ("TP4", "GND")):
-    check(at(tp, 1) == n, f"{tp} non su {n}")
-on3v3 = {r for r, _ in members["3V3"]}
-check(not on3v3 & {"J11", "J12", "J13", "J14"}, "sensori sul 3V3 fisso")
-check(not any("5V" in n and not n.startswith("unconnected") for n in members), "rete 5 V presente")
-check(sum(r.startswith("H") for r in comp) == 4 or HW.joinpath(f"{PROJ}.kicad_sch").read_text(encoding="utf8").count("MountingHole_3.2mm_M3") >= 4, "fori M3")
+# 4. tabella "Ingressi a impulsi" della spec: pull-up, serie, filtro
+dnp = {r for r, c in comp.items() if any(p.get("name") == "dnp" for p in c.iter("property"))}
+one = lambda a, b, kind, val, msg: check((f := link(a, b, kind)) and len(f) == 1 and value[f[0]] == val, f"{msg}: atteso un {kind} {val} tra {a} e {b}, trovato {[(x, value[x]) for x in f]}")
+rows_in = {r[0]: r[1:] for r in table("## Ingressi a impulsi")}
+check(set(rows_in) == {"RAIN", "ANEMO", "BTN_RESET"}, f"tabella ingressi: righe {set(rows_in)}")
+for sig, (pull, filt) in rows_in.items():
+    cap = re.search(r"(\d+) nF", filt)
+    check(bool(cap), f"{sig}: filtro non riconosciuto nella spec: {filt}")
+    if cap:
+        one(sig, "GND", "C", cap.group(1) + "nF", f"filtro {sig}")
+    if m := re.search(r"(\d+)k in serie", filt):
+        one(sig, f"{sig}_EXT", "R", m.group(1) + "k", f"serie {sig}")
+    if m := re.match(r"(\d+)k verso 3V3 fisso", pull):
+        one(sig, "3V3", "R", m.group(1) + "k", f"pull-up {sig}")
+    else:
+        m = re.search(r"(\d+)k NON montata, con jumper (JP\d+) per scegliere 3V3 fisso o 3V3_SW", pull)
+        check(bool(m), f"{sig}: pull-up non riconosciuto nella spec: {pull}")
+        if m:
+            jp = m.group(2)
+            f = link(sig, at(jp, 2))
+            check(len(f) == 1 and value[f[0]] == m.group(1) + "k" and f[0] in dnp, f"{sig}: R {m.group(1)}k verso {jp} assente o senza DNP: {f}")
+            check([at(jp, 1), at(jp, 3)] == ["3V3", "3V3_SW"], f"{jp}: poli {at(jp, 1)}, {at(jp, 3)}")
+            check(not link(sig, "3V3") and not link(sig, "3V3_SW"), f"{sig}: pull-up fisso presente")
+check("1 Mohm verso GND" in SPEC, "spec: 1 Mohm su SOIL_ADC non trovato")
+one("SOIL_ADC", "GND", "R", "1M", "SOIL_ADC")
 
-# 5. pin del simbolo = piazzole del footprint, solo THT
+# 5. progetto atteso per intero, scritto a mano: valori, DNP e nodi di ogni rete. Niente di piu', niente di meno.
+VAL = {}
+for refs, v in (("R1 R2 R5", "10k"), ("R3 R10 R18 R19 R20", "100k"), ("R4 R13 R15", "4k7"), ("R8 R12", "47k"), ("R9 R11 R17", "1k"),
+                ("R14 R16", "100"), ("R21", "1M"), ("C1 C7 C17", "10uF"), ("C2 C3", "1uF"), ("C4", "220uF"), ("C10", "10nF"),
+                ("C5 C6 C8 C9 C11 C12 C13 C14 C15 C16", "100nF"), (" ".join(f"D{i}" for i in range(1, 11)), "1N4148"), ("D11", "SA5.0A"),
+                ("Q1", "IRLZ44N"), ("Q2", "2N3904"), ("Q3", "PN2907A"), ("U1", "ESP32-C6-DevKitC-1"), ("U2", "MCP1700-3302E/TO"),
+                ("F1", "PTC 1A MF-RHT100"), ("J10", "VBAT JST-XH"), ("J11", "BME280"), ("J12", "INA3221"), ("J13", "AS5600 (DIR. VENTO)"),
+                ("J14", "SONDA TERRENO"), ("J15", "PLUVIOMETRO"), ("J16", "ANEMOMETRO"), ("J17", "LoRa SX1276"), ("J18", "ESPANSIONE"),
+                ("JP1", "JP_PWR"), ("JP2", "GND RAIN"), ("JP3", "GND ANEMO"), ("JP4", "PULL-UP ANEMO"), ("SW1", "RESET CONFIG 3 s"),
+                ("TP1", "VBAT"), ("TP2", "3V3"), ("TP3", "3V3_SW"), ("TP4", "GND"), ("H1 H2 H3 H4", "M3")):
+    VAL.update({r: v for r in refs.split()})
+check(set(comp) == set(VAL), f"componenti in piu' o in meno: {sorted(set(comp) ^ set(VAL))}")
+for r in comp:
+    check(value[r] == VAL.get(r), f"{r}: valore {value[r]}, atteso {VAL.get(r)}")
+check(dnp == {"R10"}, f"componenti non montati: {sorted(dnp)}, atteso solo R10")
+NETS = {
+    "Net-(J10-Pin_1)": "J10.1 F1.1", "BAT_N": "J10.2 Q1.2", "Net-(Q1-G)": "Q1.1 R1.2",
+    "VBAT": "F1.2 R1.1 TP1.1 C1.1 C2.1 U2.2", "LDO_OUT": "U2.3 C3.1 JP1.1",
+    "3V3": "JP1.2 TP2.1 U1.J1-1 C17.1 C5.1 R5.1 Q3.1 R8.1 JP4.1 R12.1 D1.1 D3.1 J17.8 C4.1 C6.1 R18.1 J18.4",
+    "3V3_SW": "Q3.3 TP3.1 C7.1 C8.1 D11.1 JP4.3 R13.1 R15.1 D5.1 D7.1 D9.1 J11.5 J12.5 J13.5 J14.5 C13.1 C14.1 C15.1 C16.1 J18.3",
+    "GND": "Q1.3 U2.1 C1.2 C2.2 C3.2 C4.2 C5.2 C6.2 C7.2 C8.2 C9.2 C10.2 C11.2 C12.2 C13.2 C14.2 C15.2 C16.2 C17.2 R3.2 Q2.1 D11.2 "
+           "D2.2 D4.2 D6.2 D8.2 D10.2 R19.2 R20.2 R21.2 SW1.2 TP4.1 J11.2 J12.2 J13.2 J14.2 J17.1 J18.1 JP2.2 JP3.2 U1.J1-15 U1.J3-1 U1.J3-12 U1.J3-15",
+    "SENS_EN": "U1.J1-10 R2.1", "Net-(Q2-B)": "R2.2 R3.1 Q2.2", "Net-(Q2-C)": "Q2.3 R4.1", "Net-(Q3-B)": "R4.2 R5.2 Q3.2",
+    "RAIN": "U1.J1-8 R8.2 C9.1 R9.1", "RAIN_EXT": "R9.2 D1.2 D2.1 J15.4", "RAIN_P2": "J15.2 JP2.1", "RAIN_P3": "J15.3 JP2.3",
+    "ANEMO": "U1.J1-13 R10.2 C10.1 R11.1", "ANEMO_EXT": "R11.2 D3.2 D4.1 J16.4", "ANEMO_P2": "J16.2 JP3.1", "ANEMO_P3": "J16.3 JP3.3",
+    "Net-(JP4-C)": "JP4.2 R10.1", "BTN_RESET": "U1.J1-12 R12.2 C12.1 SW1.1",
+    "I2C_SDA": "U1.J1-5 R13.2 R14.1", "SDA_EXT": "R14.2 D5.2 D6.1 J11.4 J12.4 J13.4",
+    "I2C_SCL": "U1.J1-6 R15.2 R16.1", "SCL_EXT": "R16.2 D7.2 D8.1 J11.3 J12.3 J13.3",
+    "SOIL_ADC": "U1.J1-7 R21.1 C11.1 R17.1", "SOIL_EXT": "R17.2 D9.2 D10.1 J14.3",
+    "LORA_DIO0": "U1.J3-5 J17.2", "LORA_RST": "U1.J3-6 J17.3", "LORA_SCK": "U1.J3-7 J17.5 R19.1", "LORA_MISO": "U1.J3-8 J17.6",
+    "LORA_MOSI": "U1.J3-9 J17.7 R20.1", "LORA_NSS": "U1.J3-10 J17.4 R18.2", "GPIO11": "U1.J1-11 J18.2"}
+# le reti senza nome si confrontano per contenuto: il nome automatico puo' cambiare
+real = {frozenset(f"{r}.{p}" for r, p in m): n for n, m in members.items() if not n.startswith("unconnected-")}
+for n, nodes in NETS.items():
+    want = frozenset(nodes.split())
+    got = frozenset(f"{r}.{p}" for r, p in members.get(n, []))
+    if n.startswith("Net-("):
+        check(want in real, f"rete {n}: nodi attesi {sorted(want)} non trovati")
+    else:
+        check(got == want, f"rete {n}: mancano {sorted(want - got)}, estranei {sorted(got - want)}")
+check(len(real) == len(NETS), f"reti: {len(real)}, attese {len(NETS)}")
+
+# 6. pin del simbolo = piazzole del footprint, solo THT
 for ref, c in comp.items():
     lib, name = c.findtext("footprint", ":").split(":")
     path = (HW / "lib" if lib == "WeatherStation" else SHARE / "footprints") / f"{lib}.pretty" / f"{name}.kicad_mod"

@@ -1,0 +1,47 @@
+# Generato da hardware/scripts/gen_meccanica.py dalla scheda KiCad: non modificare a mano.
+# Unita': mm. Origine: angolo in basso a sinistra della scheda vista dal lato componenti, sulla FACCIA SUPERIORE.
+# Assi: +X destra, +Y verso il bordo della DevKit (le prese RJ stanno sul bordo y = 0), +Z verso l'alto (componenti).
+# STEP: stessi X e Y; in Z lo zero e' la faccia INFERIORE (laminato da 0 a 1,51 mm, senza rame e solder): z_step = z + 1,6 circa.
+# Lo STEP NON contiene prese RJ, F1, DevKit e modulo LoRa (nessun modello 3D): usare gli ingombri qui sotto.
+# ingombro: [x_min, y_min, x_max, y_max]. z: [min, max]. da_confermare: true = misurare sul pezzo reale.
+scheda: {larghezza_x: 100, altezza_y: 100, spessore: 1.6, z: [-1.6, 0], angoli: vivi}
+lato_saldature: {sporgenza_reofori: 2.5, distanza_libera_consigliata: 5, da_confermare: true}   # distanziali >= 5 mm
+fori_fissaggio:   # M3, non metallizzati; raggio 3,5 libero da componenti
+  - {nome: H1, x: 4, y: 96, diametro: 3.2, testa_max: 7.0}
+  - {nome: H2, x: 96, y: 96, diametro: 3.2, testa_max: 7.0}
+  - {nome: H3, x: 4, y: 19.5, diametro: 3.2, testa_max: 7.0}
+  - {nome: H4, x: 96, y: 19.5, diametro: 3.2, testa_max: 7.0}
+prese_rj:   # apertura verso -Y, faccia a filo del bordo y = 0; altezza dal disegno Wayconn MJEA-660X1 (14,5)
+  - {nome: J11, funzione: BME280, asse_x: 11.250, ingombro: [5.1, -0.05, 17.4, 13.05], z: [0, 14.5], da_confermare: true}
+  - {nome: J12, funzione: INA3221, asse_x: 26.750, ingombro: [20.6, -0.05, 32.9, 13.05], z: [0, 14.5], da_confermare: true}
+  - {nome: J13, funzione: AS5600, asse_x: 42.250, ingombro: [36.1, -0.05, 48.4, 13.05], z: [0, 14.5], da_confermare: true}
+  - {nome: J14, funzione: sonda terreno, asse_x: 57.750, ingombro: [51.6, -0.05, 63.9, 13.05], z: [0, 14.5], da_confermare: true}
+  - {nome: J15, funzione: pluviometro, asse_x: 73.250, ingombro: [67.1, -0.05, 79.4, 13.05], z: [0, 14.5], da_confermare: true}
+  - {nome: J16, funzione: anemometro, asse_x: 88.750, ingombro: [82.6, -0.05, 94.9, 13.05], z: [0, 14.5], da_confermare: true}
+devkit:   # ESP32-C6-DevKitC-1 su strip femmina; quote XY dal disegno Espressif v1.2
+  pcb: {ingombro: [48.2, 65.6, 100, 91], z: [11.0, 12.6], da_confermare: true}   # z: strip 8,5 + distanziale dei pin 2,5
+  antenna: {ingombro: [41.85, 69.3, 48.2, 87.3], z: [11.0, 15.8], da_confermare: true}   # sporge oltre la scheda; lunghezza totale 58,15
+  usb:   # USB-C verso +X, circa 0,4 mm oltre il bordo x = 100 (misurato sul disegno)
+    - {nome: UART, asse_y: 71.06, asse_z: 14.2, larghezza_y: 9.0, altezza_z: 3.3, faccia_x: 100.4, da_confermare: true}
+    - {nome: USB nativa, asse_y: 85.48, asse_z: 14.2, larghezza_y: 9.0, altezza_z: 3.3, faccia_x: 100.4, da_confermare: true}
+radio_lora:   # modulo su J17; antenna SMA e orientazione dipendono dal modulo reale
+  zona_senza_rame: [8.5, 69, 39.5, 99.5]
+  modulo: {dimensioni: [30, 25, 8], z_max: 20, da_confermare: true}
+  pin_connettore: [16.22, 61.6, 34, 67]
+connettore_batteria:
+  {nome: J10, tipo: JST XH 2 poli verticale, ingombro: [2.6, 41.5, 8.45, 49], z: [0, 7], z_con_cavo: 20, da_confermare: true}
+comandi:   # da raggiungere a scheda montata
+  - {nome: SW1, funzione: pulsante reset configurazione (premere 3 s), ingombro: [89.2, 57.4, 95.3, 63.5], z: [0, 5], da_confermare: true}
+  - {nome: JP1, funzione: alimentazione PCB/USB, ingombro: [36.68, 37.14, 39.32, 42.32], z: [0, 11.5], da_confermare: true}
+  - {nome: JP2, funzione: GND pluviometro, ingombro: [58.18, 19, 60.82, 26.72], z: [0, 11.5], da_confermare: true}
+  - {nome: JP3, funzione: GND anemometro, ingombro: [77.18, 19, 79.82, 26.72], z: [0, 11.5], da_confermare: true}
+  - {nome: JP4, funzione: pull-up anemometro, ingombro: [87.28, 48.18, 95, 50.82], z: [0, 11.5], da_confermare: true}
+  - {nome: J18, funzione: espansione, ingombro: [74.68, 61.18, 84.94, 63.82], z: [0, 11.5], da_confermare: true}
+componenti_alti:   # oltre 7 mm
+  - {nome: Q1, tipo: TO-220 verticale, ingombro: [9.99, 34.2, 20.09, 38.7], z: [0, 21], da_confermare: true}
+  - {nome: C4, tipo: elettrolitico 220 uF, ingombro: [2.45, 59.2, 10.55, 67.3], z: [0, 13], da_confermare: true}
+  - {nome: C1, tipo: elettrolitico 10 uF, ingombro: [22.45, 46.45, 27.55, 51.55], z: [0, 12], da_confermare: true}
+  - {nome: C7, tipo: elettrolitico 10 uF, ingombro: [76.65, 47.95, 81.75, 53.05], z: [0, 12], da_confermare: true}
+  - {nome: C17, tipo: elettrolitico 10 uF, ingombro: [48.25, 59.25, 53.35, 64.35], z: [0, 12], da_confermare: true}
+  - {nome: F1, tipo: PTC, ingombro: [10.15, 47.35, 19.95, 50.45], z: [0, 15], da_confermare: true}
+altezza_massima_componenti: {z: 21, da_confermare: true}
