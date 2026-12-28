@@ -13,16 +13,17 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Scaffold repository | fatto, `scripts/check.py` verde |
 | Riferimenti e datasheet in `docs/riferimenti/` | fatto (commit `8972a56`) |
 | Budget energetico preliminare (`tools/energy_budget.py`) | fatto: nominale 22,5 mesi, caso peggiore 10,4 mesi |
-| Verificatore | in corso |
+| Verificatore | FAIL al primo giro: D1 binari cancellati da `check.py`, D2 il budget non controlla i 12 mesi. Correzioni affidate al firmware-engineer; poi nuova verifica, push, CI verde, merge |
 | Tag e release `v4.0.0-alpha.1` | da fare |
 
 ## Lavori in parallelo (se la sessione si interrompe: controllare i file non committati e riprendere)
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
-| Fase 1: schema elettrico | pcb-engineer | `hardware/` | in corso |
+| Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni N1-N4, D-020, D-021 in corso |
+| Fase 3: PCB | pcb-engineer | `hardware/` | in corso, subito dopo le correzioni |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | in corso |
 | Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | in corso |
-| Fase 3: PCB, poi fase 4b: CAD base | pcb-engineer, cad-engineer | | dopo la fase 1 / dopo `meccanica.yaml` |
+| Fase 4b: CAD base | cad-engineer | `cad/` | dopo `hardware/meccanica.yaml` |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
 | Strumento | Percorso |
@@ -39,8 +40,9 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 gateway.board, batteria, pannello, caricatore, lora, pluviometro.mm_per_impulso, anemometro.mps_per_hz, moduli_mm.*, palo, stampante.
 
 ## Aperti / rischi
+- Autonomia: con autoscarica ipotizzata 2,5%/mese il nominale scende a circa 13 mesi, e con reed anemometro fermo chiuso può andare sotto 12. L'utente ha scelto di lasciare 3V3_SW acceso durante il vento (D-022): il margine va confermato con la misura dei consumi.
 - Progetto dentro OneDrive: possibili blocchi di file durante build (consigliato spostarlo).
 - Filtro ANEMO 100 nF con pull-up 100k taglia sopra ~30 m/s: si procede con 10 nF (D-012), stesso footprint: l'utente può ancora cambiarlo.
 - Budget: caso nominale nei limiti (62,3 mAs/ciclo), caso peggiore 10,4 mesi (< 12). Valori calcolati, non misurati.
-- Reed fermo chiuso: RAIN 70 uA, ANEMO 33 uA continui (caso peggiore).
+- Reed fermo chiuso: ANEMO risolto a progetto con D-020 (da applicare in firmware, schema e BOM, poi verificare); RAIN circa 70 uA continui, solo in caso di guasto o basculante bloccato.
 - Footprint connettori RJ: modello ignoto, `da_confermare`.

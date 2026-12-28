@@ -1,0 +1,190 @@
+"""Genera le librerie locali: lib/WeatherStation.kicad_sym e lib/WeatherStation.pretty/.
+
+Fonti delle quote: docs/riferimenti/esp32-c6-devkitc-1_dimensions_v1.2.pdf,
+hardware/datasheet/rj25_wayconn_mjea-660x1_drawing.pdf (via libreria KiCad Connector_RJ).
+"""
+import copy
+from kicad_env import HW, SHARE
+from sexp import Q, parse, dump, get, getall
+
+LIB = HW / "lib/WeatherStation.kicad_sym"
+PRETTY = HW / "lib/WeatherStation.pretty"
+
+# Ordine dei pin: schema DevKitC-1 v1.4 e v1.2, foglio 2, riquadro "Pin Header"
+J1 = ["3V3", "RST", "IO4", "IO5", "IO6", "IO7", "IO0", "IO1", "IO8", "IO10", "IO11", "IO2", "IO3", "5V", "GND", "NC"]
+J3 = ["GND", "IO16/TX", "IO17/RX", "IO15", "IO23", "IO22", "IO21", "IO20", "IO19", "IO18", "IO9", "GND", "IO13", "IO12", "GND", "NC"]
+LORA = [("GND", "power_in"), ("DIO0", "output"), ("RESET", "input"), ("NSS", "input"),
+        ("SCK", "input"), ("MISO", "tri_state"), ("MOSI", "input"), ("3V3", "power_in")]
+
+
+def eff(size=1.27, hide=False, just=None):
+    e = ["effects", ["font", ["size", size, size]]]
+    if just:
+        e.append(["justify", *just.split()])
+    if hide:
+        e.append(["hide", "yes"])
+    return e
+
+
+def prop(k, v, x, y, hide=False):
+    return ["property", Q(k), Q(v), ["at", float(x), float(y), 0], eff(hide=hide)]
+
+
+def pin(etype, name, num, x, y, ang, length=2.54):
+    return ["pin", etype, "line", ["at", float(x), float(y), ang], ["length", length],
+            ["name", Q(name), eff()], ["number", Q(num), eff(1.0)]]
+
+
+def rect(x0, y0, x1, y1):
+    return ["rectangle", ["start", float(x0), float(y0)], ["end", float(x1), float(y1)],
+            ["stroke", ["width", 0.254], ["type", "default"]], ["fill", ["type", "background"]]]
+
+
+def symbol(name, ref, fp, ds, descr, box, pins, texts=()):
+    x0, y0, x1, y1 = box
+    return ["symbol", Q(name), ["pin_names", ["offset", 1.016]], ["exclude_from_sim", "no"], ["in_bom", "yes"], ["on_board", "yes"],
+            prop("Reference", ref, 0, y0 + 2.54), prop("Value", name, 0, y1 - 2.54),
+            prop("Footprint", fp, 0, 0, True), prop("Datasheet", ds, 0, 0, True), prop("Description", descr, 0, 0, True),
+            ["symbol", Q(name + "_0_1"), rect(*box)] + [["text", Q(t), ["at", x, y, 0], eff(s)] for t, x, y, s in texts],
+            ["symbol", Q(name + "_1_1"), *pins]]
+
+
+def etype(n):
+    if n in ("3V3", "GND"):
+        return "power_in"
+    if n == "NC":
+        return "no_connect"
+    if n == "5V":
+        return "passive"
+    return "input" if n == "RST" else "bidirectional"
+
+
+def power_symbol(name):
+    lib = parse((SHARE / "symbols/power.kicad_sym").read_text(encoding="utf8"))
+    s = copy.deepcopy(next(x for x in getall(lib, "symbol") if x[1] == "+3V3"))
+    s[1] = Q(name)
+    for p in getall(s, "property"):
+        if p[1] == "Value":
+            p[2] = Q(name)
+        if p[1] == "Description":
+            p[2] = Q(f"Rete di alimentazione {name}")
+    for u in getall(s, "symbol"):
+        u[1] = Q(u[1].replace("+3V3", name))
+    return s
+
+
+def gen_symbols():
+    y = [19.05 - 2.54 * i for i in range(16)]
+    pins = [pin(etype(n), n, f"J1-{i+1}", -25.4, y[i], 0, 7.62) for i, n in enumerate(J1)]
+    pins += [pin(etype(n), n, f"J3-{i+1}", 25.4, y[i], 180, 7.62) for i, n in enumerate(J3)]
+    dev = symbol("ESP32-C6-DevKitC-1", "U", "WeatherStation:ESP32-C6-DevKitC-1",
+                 "docs/riferimenti/esp32-c6-devkitc-1_schematic_v1.4.pdf",
+                 "Scheda Espressif ESP32-C6-DevKitC-1 su due strip femmina 1x16",
+                 (-17.78, 21.59, 17.78, -21.59), pins)
+    yl = [8.89 - 2.54 * i for i in range(8)]
+    lora = symbol("LoRa_SX1276_8pin", "J", "WeatherStation:LoRa_SX1276_Header_1x08", "docs/riferimenti/sx1276_datasheet.pdf",
+                  "Modulo breakout SX1276 868 MHz, header 8 pin (ordine scheda v1.0)", (-7.62, 11.43, 7.62, -11.43),
+                  [pin(t, n, str(i + 1), -12.7, yl[i], 0, 5.08) for i, (n, t) in enumerate(LORA)])
+    yr = [6.35 - 2.54 * i for i in range(6)]
+    rj = symbol("RJ_6P6C", "J", "WeatherStation:RJ_6P6C_v1.0", "hardware/datasheet/rj25_wayconn_mjea-660x1_drawing.pdf",
+                "Presa RJ 6 posizioni 6 contatti (RJ11/12/25), stessa foratura della scheda v1.0", (-5.08, 8.89, 5.08, -8.89),
+                [pin("passive", f"P{i+1}", str(i + 1), -10.16, yr[i], 0, 5.08) for i in range(6)])
+    lib = ["kicad_symbol_lib", ["version", "20241209"], ["generator", Q("gen_librerie")], ["generator_version", Q("9.0")],
+           dev, lora, rj, *[power_symbol(n) for n in ("3V3", "3V3_SW", "VBAT")]]
+    LIB.write_text(dump(lib) + "\n", encoding="utf8", newline="\n")
+
+
+# ---------------------------------------------------------------- footprint
+def line(x0, y0, x1, y1, layer, w):
+    return ["fp_line", ["start", float(x0), float(y0)], ["end", float(x1), float(y1)],
+            ["stroke", ["width", w], ["type", "solid"]], ["layer", Q(layer)]]
+
+
+def box(x0, y0, x1, y1, layer, w):
+    return ["fp_rect", ["start", float(x0), float(y0)], ["end", float(x1), float(y1)],
+            ["stroke", ["width", w], ["type", "solid"]], ["fill", "no"], ["layer", Q(layer)]]
+
+
+def text(t, x, y, layer, size=1.0, rot=0):
+    return ["fp_text", "user", Q(t), ["at", float(x), float(y), rot], ["layer", Q(layer)],
+            ["effects", ["font", ["size", size, size], ["thickness", round(size * 0.15, 3)]]]]
+
+
+def fprop(k, v, x, y, layer, hide=False):
+    p = ["property", Q(k), Q(v), ["at", float(x), float(y), 0], ["layer", Q(layer)]]
+    if hide:
+        p.append(["hide", "yes"])
+    return p + [["effects", ["font", ["size", 1, 1], ["thickness", 0.15]]]]
+
+
+def pad(num, x, y, size, drill, first=False):
+    return ["pad", Q(num), "thru_hole", "rect" if first else "circle", ["at", float(x), float(y)], ["size", size, size],
+            ["drill", drill], ["layers", Q("*.Cu"), Q("*.Mask")], ["remove_unused_layers", "no"]]
+
+
+def footprint(name, descr, tags, body):
+    fp = ["footprint", Q(name), ["version", "20241229"], ["generator", Q("gen_librerie")], ["generator_version", Q("9.0")],
+          ["layer", Q("F.Cu")], ["descr", Q(descr)], ["tags", Q(tags)], *body]
+    (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
+
+
+def gen_devkit():
+    # Disegno quotato v1.2: PCB 25,40 x 51,80; file a 22,86; passo 2,54; ultimo pin a 12,125 dal bordo USB;
+    # antenna larga 18,00 che SPORGE di 6,35 oltre il bordo superiore. Origine = J1 pin 1.
+    P, W, H, ROW = 2.54, 25.40, 51.80, 22.86
+    top = 15 * P + 12.125 - H
+    bot = top + H
+    l, r, cx = -1.27, ROW + 1.27, ROW / 2
+    b = [fprop("Reference", "REF**", cx, 9, "F.SilkS"), fprop("Value", "ESP32-C6-DevKitC-1", cx, 28, "F.Fab"),
+         fprop("Datasheet", "", 0, 0, "F.Fab", True), fprop("Description", "", 0, 0, "F.Fab", True), ["attr", "through_hole"]]
+    b += [box(l - .11, top - .11, r + .11, bot + .11, "F.SilkS", 0.12), box(l, top, r, bot, "F.Fab", 0.1),
+          box(cx - 9, top - 6.35, cx + 9, top, "F.Fab", 0.1), box(cx - 9, top - 6.35, cx + 9, top, "Dwgs.User", 0.15),
+          text("ANTENNA: NIENTE RAME", cx, top - 3.2, "Dwgs.User", 0.9),
+          box(l - .5, top - 6.85, r + .5, bot + .75, "F.CrtYd", 0.05),
+          text("ESP32-C6-DevKitC-1", cx, 11.43, "F.SilkS", 0.8), text("TOGLIERE J5", cx, 18, "F.SilkS", 1.2),
+          text("se JP1 e' chiuso", cx, 20.2, "F.SilkS"), text("UART", cx - 7.3, bot - 3, "F.SilkS"),
+          text("USB", cx + 7.3, bot - 3, "F.SilkS"), text("${REFERENCE}", cx, 24, "F.Fab")]
+    for i in range(16):
+        b += [pad(f"J1-{i+1}", 0, i * P, 1.7, 1.0, i == 0), pad(f"J3-{i+1}", ROW, i * P, 1.7, 1.0, i == 0)]
+        b += [text(J1[i].replace("IO", ""), 2.6, i * P, "F.SilkS", 0.8),
+              text(J3[i].replace("IO", "").split("/")[0], ROW - 2.6, i * P, "F.SilkS", 0.8)]
+    pts = [(cx - 9, top - 6.35), (cx + 9, top - 6.35), (cx + 9, top), (cx - 9, top)]
+    b.append(["zone", ["net", 0], ["net_name", Q("")], ["layers", Q("F.Cu"), Q("B.Cu")], ["name", Q("antenna_devkit")],
+              ["hatch", "edge", 0.5], ["connect_pads", ["clearance", 0]], ["min_thickness", 0.25],
+              ["keepout", ["tracks", "not_allowed"], ["vias", "not_allowed"], ["pads", "not_allowed"],
+               ["copperpour", "not_allowed"], ["footprints", "allowed"]],
+              ["fill", ["thermal_gap", 0.5], ["thermal_bridge_width", 0.5]],
+              ["polygon", ["pts", *[["xy", float(x), float(y)] for x, y in pts]]]])
+    footprint("ESP32-C6-DevKitC-1", "ESP32-C6-DevKitC-1 su 2 strip femmina 1x16 passo 2,54, file a 22,86 mm. Fonte: "
+              "docs/riferimenti/esp32-c6-devkitc-1_dimensions_v1.2.pdf", "ESP32-C6 DevKitC", b)
+
+
+def gen_lora():
+    # Header 1x08 passo 2,54 (spec 01). La v1.0 misurata sul PDF ha passo 2,50 (tipo JST XH, foro 1,1):
+    # foro 1,2 e piazzola 1,9 accettano entrambi (scarto massimo alle estremita' 0,14 mm con origine al centro).
+    b = [fprop("Reference", "REF**", 0, -2.8, "F.SilkS"), fprop("Value", "LoRa_SX1276_Header_1x08", 0, 21, "F.Fab"),
+         fprop("Datasheet", "", 0, 0, "F.Fab", True), fprop("Description", "", 0, 0, "F.Fab", True), ["attr", "through_hole"],
+         box(-1.33, -1.33, 1.33, 19.11, "F.SilkS", 0.12), box(-1.27, -1.27, 1.27, 19.05, "F.Fab", 0.1),
+         box(-1.8, -1.8, 1.8, 19.58, "F.CrtYd", 0.05), text("${REFERENCE}", 0, 8.89, "F.Fab", 1.0, 90)]
+    for i, (n, _) in enumerate(LORA):
+        b += [pad(str(i + 1), 0, i * 2.54, 1.9, 1.2, i == 0), text(n, 3.6, i * 2.54, "F.SilkS", 0.8)]
+    footprint("LoRa_SX1276_Header_1x08", "Header 1x08 per modulo LoRa; DA CONFERMARE ingombro e passo del modulo reale",
+              "LoRa SX1276 header", b)
+
+
+def gen_rj():
+    src = SHARE / "footprints/Connector_RJ.pretty/RJ25_Wayconn_MJEA-660X1_Horizontal.kicad_mod"
+    fp = parse(src.read_text(encoding="utf8"))
+    fp[1] = Q("RJ_6P6C_v1.0")
+    get(fp, "descr")[1] = Q("Presa RJ 6P6C 90 gradi, quote Wayconn MJEA-660X1 (hardware/datasheet/rj25_wayconn_mjea-660x1_drawing.pdf); "
+                            "stessa foratura dei connettori della scheda v1.0. DA CONFERMARE sul pezzo reale")
+    for p in getall(fp, "property"):
+        if p[1] == "Value":
+            p[2] = Q("RJ_6P6C_v1.0")
+    (PRETTY / "RJ_6P6C_v1.0.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
+
+
+if __name__ == "__main__":
+    PRETTY.mkdir(parents=True, exist_ok=True)
+    gen_symbols(); gen_devkit(); gen_lora(); gen_rj()
+    print("librerie locali generate in", HW / "lib")

@@ -17,3 +17,13 @@ Formato: data | ID | decisione | motivo | chi l'ha presa.
 | 2026-12-28 | D-011 | Datasheet versionati in `docs/riferimenti/` (~26 MB) | CLAUDE.md richiede di citarli dal repository | orchestratore |
 | 2026-12-28 | D-012 | Filtro ANEMO a 10 nF invece di 100 nF | Con pull-up 100k la salita dura circa 10 ms e taglia sopra ~30 m/s; la spec 01 chiede di verificarlo. Stesso footprint, reversibile | orchestratore |
 | 2026-12-28 | D-013 | Schema, CAD sensori e firmware sviluppati in parallelo; i tag restano in ordine di fase, ognuno dopo il verificatore | Richiesta dell'utente | utente |
+| 2026-12-28 | D-014 | Piattaforma pioarduino 55.03.313 (Arduino 3.3.13) al posto di 55.03.39 | Spec 02: usare la stabile più recente se compila; la serie 61.x (Arduino 4) è esclusa | orchestratore |
+| 2026-12-28 | D-015 | `check.py` copia i binari in `dist/` dopo ogni build e fallisce se mancano; la CI li pretende | Il verificatore ha trovato che le build successive li cancellavano: release senza binari con CI verde | orchestratore |
+| 2026-12-28 | D-016 | Inversione di polarità: N-MOSFET IRLZ44N sul ritorno batteria. Il negativo batteria non deve toccare il GND del PCB per altre strade | Perdita di pochi mV contro 0,2-0,4 V di uno Schottky | pcb-engineer |
+| 2026-12-28 | D-017 | ESD: due 1N4148 per linea più resistenza serie; TVS SA5.0A solo su 3V3_SW | Il TVS può perdere fino a 600 uA: incompatibile con il riposo | pcb-engineer |
+| 2026-12-28 | D-018 | Aggiunte: 100 ohm su SDA/SCL, 1k + 100 nF su SOIL_ADC, 100k su NSS/SCK/MOSI | Limitazione di corrente ESD, filtro ADC, ingressi radio mai flottanti in deep sleep | pcb-engineer |
+| 2026-12-28 | D-019 | Footprint RJ Wayconn MJEA-660X1 (`da_confermare`) | Coincide con quello letto nel PDF del PCB v1.0 | pcb-engineer |
+| 2026-12-28 | D-020 | ANEMO: pull-up interno del GPIO3 attivo solo durante la misura, resistenza esterna 100k prevista ma non montata | Problema segnalato dall'utente: il rotore può fermarsi col reed chiuso e il pull-up fisso assorbirebbe 33 uA continui. ANEMO non è una sorgente di sveglia. Sostituisce il pull-up fisso della spec 01 | orchestratore |
+| 2026-12-28 | D-021 | Dove l'hardware ammette due soluzioni, predisporle entrambe con un jumper di scelta. Per ANEMO: 100k non montata, jumper JP4 verso 3V3 fisso o 3V3_SW | Indicazione dell'utente | utente |
+| 2026-12-28 | D-022 | 3V3_SW resta acceso durante i 3 s di misura del vento (ciclo della spec 02 invariato) | Scartata la proposta di spegnerlo | utente |
+| 2026-12-28 | D-023 | Aggiunti 10 uF accanto al pin 3V3 di J1 e 1 Mohm fra SOIL_ADC e GND | Verifica fase 1: senza J5 il modulo perde i condensatori di bordo; senza sonda l'ingresso era flottante | orchestratore |

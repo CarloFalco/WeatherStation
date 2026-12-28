@@ -46,8 +46,10 @@ LoRa resta sul 3V3 fisso e va in sleep via software.
 | Segnale | Pull-up | Filtro |
 |---------|---------|--------|
 | RAIN | 47k verso 3V3 fisso | 1k in serie + 100 nF |
-| ANEMO | 100k verso 3V3 fisso | 1k in serie + 100 nF (verificare che non tagli la frequenza massima) |
+| ANEMO | interno al GPIO3, attivo SOLO durante la misura; in deep sleep pull-up spento e pull-down interno attivo (D-020). Posizione 100k NON montata, con jumper JP4 per scegliere 3V3 fisso o 3V3_SW | 1k in serie + 10 nF (D-012: 100 nF taglierebbe la frequenza massima) |
 | BTN_RESET | 47k verso 3V3 fisso | 100 nF |
+Alternative hardware: dove restano due soluzioni valide, il PCB le predispone entrambe con un jumper di scelta (D-021).
+SOIL_ADC: 1 Mohm verso GND, così senza sonda la lettura è riconoscibile come assente.
 Mai pull-up a 5 V. Protezione ESD a foro passante sulle linee che escono dal contenitore.
 
 ## Connettori RJ (6 posizioni, compatibili con i cavi della scheda v1.0)
