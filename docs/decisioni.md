@@ -15,3 +15,5 @@ Formato: data | ID | decisione | motivo | chi l'ha presa.
 | 2026-12-28 | D-009 | SENS_EN (GPIO10, non LP): l'hold in deep sleep non è garantito, il pull-down 100k sulla base dell'NPN resta obbligatorio e definisce lo stato spento | Datasheet ESP32-C6: GPIO in alta impedenza in sleep | orchestratore |
 | 2026-12-28 | D-010 | Reed GPS14A senza datasheet del produttore: sede CAD dimensionata su 2,7x14 mm di parametri.yaml, alternative con datasheet Littelfuse FLEX-14/MASM-14, Standex-Meder KSK-GP | Nessun datasheet ufficiale trovato | orchestratore |
 | 2026-12-28 | D-011 | Datasheet versionati in `docs/riferimenti/` (~26 MB) | CLAUDE.md richiede di citarli dal repository | orchestratore |
+| 2026-12-28 | D-012 | Filtro ANEMO a 10 nF invece di 100 nF | Con pull-up 100k la salita dura circa 10 ms e taglia sopra ~30 m/s; la spec 01 chiede di verificarlo. Stesso footprint, reversibile | orchestratore |
+| 2026-12-28 | D-013 | Schema, CAD sensori e firmware sviluppati in parallelo; i tag restano in ordine di fase, ognuno dopo il verificatore | Richiesta dell'utente | utente |

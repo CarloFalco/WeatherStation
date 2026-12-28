@@ -1,0 +1,151 @@
+# Dati del budget energetico (SYS-04). Letto da tools/energy_budget.py.
+#
+# Ogni valore: v (numero), tipo (datasheet | calcolo | stima | spec), fonte (testo).
+# I valori "datasheet" sono stati riletti sui PDF in docs/riferimenti/ (tabella e pagina nella
+# fonte; il CN3791 e' solo in cinese ed e' letto tramite docs/riferimenti/README.md).
+# I valori "stima" e "calcolo" NON sono misurati. Nessun valore e' misurato sull'hardware.
+# Unita': correnti in mA, tempi in s, resistenze in ohm, tensioni in V.
+
+limiti_spec01:           # docs/spec/01-elettronica.md, "Budget energetico"
+  riposo_ua_max: {v: 80.0, tipo: spec, fonte: "spec 01, tabella Budget energetico"}
+  ciclo_mas_max: {v: 90.0, tipo: spec, fonte: "spec 01: 0,025 mAh = 90 mAs per ciclo"}
+  totale_mah_giorno_max: {v: 5.5, tipo: spec, fonte: "spec 01: obiettivo di progetto <= 5,5 mAh/giorno"}
+  capacita_utile_frazione: {v: 0.8, tipo: spec, fonte: "spec 01: capacita' utile = 80% della nominale"}
+  duty_cycle_max: {v: 0.01, tipo: spec, fonte: "spec 03: duty cycle 1% EU868"}
+
+radio:                   # docs/spec/03-protocollo-lora.md
+  sf: {v: 7, tipo: spec, fonte: "spec 03"}
+  bw_hz: {v: 125000, tipo: spec, fonte: "spec 03"}
+  cr: {v: 1, tipo: spec, fonte: "spec 03: CR 4/5 = indice 1 nella formula Semtech"}
+  preambolo: {v: 8, tipo: spec, fonte: "spec 03"}
+  crc: {v: 1, tipo: spec, fonte: "spec 03: CRC attivo"}
+  header_esplicito: {v: 1, tipo: spec, fonte: "SX1276 LoRa, header esplicito (default RadioLib)"}
+  payload_max_byte: {v: 222, tipo: spec, fonte: "spec 03: <= 222 byte"}
+
+payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.6,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3}'
+ack_esempio: '{"type":"ack","id":"ws-01","seq":1}'
+
+correnti_ma:
+  esp_deep_sleep:
+    v: 0.007
+    tipo: datasheet
+    fonte: "ESP32-C6 Series Datasheet v1.6, Table 5-11 'Current Consumption in Low-Power Modes', p. 68: Deep-sleep (RTC timer + LP memory accesi) 7 uA tipico. docs/riferimenti/esp32-c6_datasheet_en.pdf"
+  esp_light_sleep:
+    v: 0.180
+    tipo: datasheet
+    fonte: "ESP32-C6 Datasheet v1.6, Table 5-11, p. 68: Light-sleep 180 uA (CPU e radio spenti, clock periferiche disabilitati). Il valore 35 uA della stessa tabella vale solo con periferiche spente: uso 180 uA, prudente."
+  esp_cpu_attiva:
+    v: 38.0
+    tipo: datasheet
+    fonte: "ESP32-C6 Datasheet v1.6, Table 5-10 'Current Consumption in Modem-sleep Mode', p. 67: 160 MHz, CPU running, clock periferiche abilitati = 38 mA (27 mA a clock disabilitati; 30 mA a 80 MHz). Radio WiFi/BLE spente. Prudente: il datasheet non da' altre righe per CPU attiva senza RF."
+  mcp1700_iq:
+    v: 0.0016
+    tipo: datasheet
+    fonte: "Microchip MCP1700 DS20001826E, tabella DC Characteristics, p. 3: Iq 1,6 uA tipico, 4 uA max (IL = 0). docs/riferimenti/mcp1700_datasheet.pdf"
+  sx1276_sleep:
+    v: 0.0002
+    tipo: datasheet
+    fonte: "Semtech SX1276 Rev. 7, Table 6 'Power Consumption', p. 14: Sleep 0,2 uA tipico, 1 uA max. docs/riferimenti/sx1276_datasheet.pdf"
+  sx1276_standby:
+    v: 1.6
+    tipo: datasheet
+    fonte: "SX1276 Rev. 7, Table 6, p. 14: Standby (quarzo attivo) 1,6 mA tipico"
+  sx1276_rx:
+    v: 10.3
+    tipo: datasheet
+    fonte: "SX1276 Rev. 7, Table 10 'LoRa Receiver Specification', p. 19: RX LoRa banda 1 (868 MHz), BW 125 kHz, LnaBoost off = 10,3 mA tipico"
+  sx1276_tx:
+    v: 45.0
+    tipo: stima
+    fonte: "SX1276 Rev. 7, Table 6, p. 14: RFO +13 dBm = 29 mA, PA_BOOST +17 dBm = 87 mA; NESSUNA riga a +14 dBm su PA_BOOST. Il datasheet RFM95W non dichiara se l'antenna e' su RFO o PA_BOOST. Uso 45 mA (interpolazione verso PA_BOOST) come ipotesi prudente; se il modulo usa RFO sono ~29 mA. Da misurare."
+  caricatore_quiescente:
+    v: 0.030
+    tipo: datasheet
+    fonte: "CN3791 Rev 1.0 (solo cinese), sezione corrente della batteria in sleep, p. 9, letta tramite docs/riferimenti/README.md: ~9 uA su BAT/CSP + ~21 uA verso VCC senza diodo D1 = ~30 uA; con D1 meno. Modulo reale non noto (parametri.yaml: caricatore.da_confermare): uso 30 uA. E' la voce di riposo piu' grande."
+  ina3221_ingressi_spenta:
+    v: 0.0015
+    tipo: datasheet
+    fonte: "TI INA3221 SBOS576C, 6.5 Electrical Characteristics, p. 5: leakage ingressi IN+/IN- in power-down 0,5 uA, x 3 canali = 1,5 uA. Con VS (3V3_SW) a 0 V la condizione non e' quella garantita: da verificare in collaudo (Sez. 7.3, p. 11: le tensioni bus possono essere presenti con VS spenta)."
+  bme280_misura:
+    v: 0.714
+    tipo: datasheet
+    fonte: "Bosch BME280 Rev. 1.24, Table 1, p. 8: corrente durante la misura, canale pressione 714 uA (umidita' 340, temperatura 350). Uso il massimo dei tre per tutta la durata della misura."
+  as5600_attivo:
+    v: 6.5
+    tipo: datasheet
+    fonte: "AS5600 v1-06, Figure 6, p. 7: NOM 6,5 mA tipico (LPM1 3,4 / LPM2 1,8 / LPM3 1,5 mA con polling, non considerati)."
+  ina3221_attivo:
+    v: 0.350
+    tipo: datasheet
+    fonte: "TI INA3221 SBOS576C, 6.5 Electrical Characteristics, p. 5: IQ attivo 350 uA tipico, 450 uA max"
+  sonda_terreno_attiva:
+    v: 5.0
+    tipo: stima
+    fonte: "Stima: sonda capacitiva 'v1.2' (NE555/TLC555 + regolatore), ordine di 5 mA a 3,3 V. Modulo non confermato (spec 01: molte v1.2 richiedono controllo). Da misurare."
+  pullup_i2c_medio:
+    v: 0.3
+    tipo: stima
+    fonte: "Stima: pull-up dei breakout (4,7k-10k verso 3V3_SW) durante le transazioni I2C: 3,3 V / 10 kohm = 0,33 mA per linea a livello basso, mediato."
+
+interruttore_3v3sw:      # calcolo dalla topologia di spec 01 (PN2907A + 2N3904)
+  v_alim: {v: 3.3, tipo: spec, fonte: "spec 01: rail 3V3"}
+  r_base_npn: {v: 10000, tipo: spec, fonte: "spec 01: SENS_EN -10k-> base NPN"}
+  r_collettore_pnp: {v: 4700, tipo: spec, fonte: "spec 01: collettore NPN -4k7-> base PNP"}
+  r_be_pnp: {v: 10000, tipo: spec, fonte: "spec 01: 10k base-emettitore PNP"}
+  vbe: {v: 0.7, tipo: stima, fonte: "Vbe tipico di un BJT al silicio in conduzione"}
+  vce_sat: {v: 0.1, tipo: stima, fonte: "Vce(sat) tipica 2N3904 a pochi mA"}
+
+ingressi_impulsi:        # caso peggiore: reed bloccato chiuso, spec 01 "Ingressi a impulsi"
+  rain_pullup_ohm: {v: 47000, tipo: spec, fonte: "spec 01"}
+  anemo_pullup_ohm: {v: 100000, tipo: spec, fonte: "spec 01"}
+
+durate_s:
+  boot:
+    v: 0.150
+    tipo: stima
+    fonte: "Stima: risveglio da deep sleep ESP32-C6 fino a setup() con log del bootloader ridotto e Arduino core; 100-300 ms tipici. Da misurare."
+  stabilizzazione_3v3sw:
+    v: 0.050
+    tipo: stima
+    fonte: "BME280 avvio 2 ms max (Table 1 p. 8), AS5600 power-up 10 ms max (Figure 10 p. 9), INA3221 recupero 40 us (p. 11); sonda con 555: stima ~50 ms. Valore prudente; CPU in light sleep."
+  letture:
+    v: 0.040
+    tipo: stima
+    fonte: "Stima: BME280 + INA3221 3 canali + AS5600 + ADC sonda con media + overhead I2C a 400 kHz; CPU attiva."
+  misura_bme280:
+    v: 0.0133
+    tipo: datasheet
+    fonte: "Bosch BME280 Rev. 1.24, Sez. 9.1, p. 51: tempo di misura max 9,3 ms con T,P,H x1 (esempio ufficiale T x1, P x4: 13,325 ms max); uso 13,3 ms. Contenuto nella durata 'letture'."
+  vento:
+    v: 3.0
+    tipo: spec
+    fonte: "spec 02 punto 3: default 3 s; 3V3_SW resta acceso (campionamento direzione)"
+  chiusura:
+    v: 0.010
+    tipo: stima
+    fonte: "Stima: chiusura I2C, 3V3_SW off, radio in sleep, ingresso in deep sleep. CPU attiva."
+  init_radio:
+    v: 0.020
+    tipo: stima
+    fonte: "Stima: reset SX1276 + begin() RadioLib. CPU attiva, radio in standby (quarzo 250 us, sintetizzatore 60 us: SX1276 Table 7 p. 14)."
+  ack_ritardo_base:
+    v: 0.050
+    tipo: spec
+    fonte: "spec 03: ACK inviato circa 50 ms dopo la ricezione"
+  finestra_ack:
+    v: 0.600
+    tipo: spec
+    fonte: "spec 03: finestra di 600 ms"
+  risveglio_pioggia:
+    v: 0.200
+    tipo: stima
+    fonte: "Stima: spec 02 dice < 0,5 s; boot ~150 ms + incremento contatore + deep sleep. Radio e sensori spenti."
+
+pioggia_impulsi_giorno:
+  nominale: {v: 20, tipo: stima, fonte: "Stima: ~9,5 mm/giorno su giornata piovosa (20 x 0,4743 mm)"}
+  peggiore: {v: 200, tipo: stima, fonte: "Stima: ~95 mm/giorno, evento estremo ogni giorno (pessimistico)"}
+
+ipotesi_firmware:        # da rispettare nella fase 2 (non lette dallo script: documentazione)
+  cpu_in_light_sleep_durante_radio: true   # attesa TX/RX guidata da DIO0, non polling
+  cpu_in_light_sleep_durante_vento: true   # spec 02 punto 3
+  sw_acceso_durante_vento: true            # spec 02 punti 3-4 (variante ottimizzata nello script)

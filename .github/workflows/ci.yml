@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write   # needed only to attach binaries to the release on v* tags
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Install tools
+        run: python -m pip install platformio pyyaml
+
+      - name: Check (builds, native tests, energy budget)
+        run: python scripts/check.py
+
+      - name: Collect binaries
+        if: always()
+        run: |
+          mkdir -p dist
+          for env in station station-release gateway; do
+            for f in firmware.bin firmware.factory.bin; do
+              src="firmware/.pio/build/$env/$f"
+              [ -f "$src" ] && cp "$src" "dist/${env}-${f}" || true
+            done
+          done
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firmware-binaries
+          path: dist/*.bin
+          if-no-files-found: warn
+
+      - name: Attach binaries to the release
+        if: startsWith(github.ref, 'refs/tags/v') && success()
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.bin
+          prerelease: ${{ contains(github.ref_name, '-') }}
