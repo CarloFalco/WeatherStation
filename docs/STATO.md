@@ -19,11 +19,11 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 ## Lavori in parallelo (se la sessione si interrompe: controllare i file non committati e riprendere)
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
-| Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni N1-N4, D-020, D-021 in corso |
-| Fase 3: PCB | pcb-engineer | `hardware/` | in corso, subito dopo le correzioni |
+| Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni applicate, da riverificare insieme alla fase 3 |
+| Fase 3: PCB | pcb-engineer | `hardware/` | sbrogliato, DRC 0 errori, export fatti; da finire: README, serigrafia SW1 (non azzera i contatori: ripristina la configurazione), poi verificatore |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (21 pezzi); in corso rifiniture (centraggio AS5600, quote nel codice, tempi di check), poi verificatore |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | completo, `check.py` verde (66 test native); in corso D-027, D-028, partizioni base; poi verificatore |
-| Fase 4b: CAD base | cad-engineer | `cad/` | dopo `hardware/meccanica.yaml` |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | completo, `check.py` verde (77 test native); verifica indipendente in corso |
+| Fase 4b: CAD base | cad-engineer | `cad/` | parte dopo le rifiniture dei sensori; `hardware/meccanica.yaml` disponibile |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
 | Strumento | Percorso |

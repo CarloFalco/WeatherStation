@@ -103,6 +103,157 @@ void test_state_json() {
     TEST_ASSERT_TRUE(doc["p"].isUnbound());  // absent field stays absent
 }
 
+/// Station side of the rain protocol, as in station/main.cpp.
+struct FakeStation {
+    float k;
+    uint32_t pending = 0, seq = 0;
+    uint16_t rc = 0;
+
+    explicit FakeStation(float mm_per_pulse) : k(mm_per_pulse) {}
+    /// Count pulses, send a frame; `heard`: the gateway got it; `acked`: the station got the ACK.
+    void cycle(StationTable &tab, uint32_t &now, uint32_t pulses, bool heard, bool acked, bool with_rc = true) {
+        pending += pulses;
+        rc = static_cast<uint16_t>(rc + pulses);
+        protocol::Telemetry t = frame("a", ++seq, static_cast<float>(pending) * k);
+        if (with_rc) t.rc.set(rc);
+        char buf[256];  // through the codec: "rain" is rounded to two decimals
+        const size_t n = protocol::encodeTelemetry(t, buf, sizeof(buf));
+        TEST_ASSERT_EQUAL(0, static_cast<int>(protocol::decodeTelemetry(buf, n, t)));
+        if (heard) {
+            isNew(tab, t, now);
+            isNew(tab, t, now + 900);  // the retry
+        }
+        if (heard && acked) pending = 0;
+        now += 600000;
+    }
+    void powerLoss() {
+        pending = seq = 0;
+        rc = 0;
+    }
+};
+
+static float total(StationTable &tab) {
+    return static_cast<float>(tab.find("a")->rain_total_mm);
+}
+
+void test_rain_both_acks_lost() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    s.cycle(tab, now, 0, true, true);
+    s.cycle(tab, now, 3, true, false);
+    s.cycle(tab, now, 0, true, false);  // nothing new
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 3 * 0.4743f, total(tab));
+    s.cycle(tab, now, 2, true, false);
+    s.cycle(tab, now, 1, true, true);
+    s.cycle(tab, now, 0, true, true);
+    s.cycle(tab, now, 4, true, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 10 * 0.4743f, total(tab));
+}
+
+void test_rain_uplink_lost() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    s.cycle(tab, now, 2, true, true);
+    s.cycle(tab, now, 5, false, false);
+    s.cycle(tab, now, 1, true, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 8 * 0.4743f, total(tab));
+}
+
+void test_rain_counter_wraps() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    s.rc = 65533;
+    s.cycle(tab, now, 0, true, true);
+    s.cycle(tab, now, 5, true, true);
+    TEST_ASSERT_EQUAL_UINT16(2, s.rc);
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 5 * 0.4743f, total(tab));
+}
+
+void test_rain_station_restarted() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    for (int i = 0; i < 20; ++i) s.cycle(tab, now, 7, true, true);
+    s.powerLoss();
+    s.cycle(tab, now, 2, true, true);  // rc 140 -> 2: 65398 pulses modulo 65536
+    TEST_ASSERT_FLOAT_WITHIN(0.15f, 142 * 0.4743f, total(tab));
+    // The same, but the first frames after the restart are lost until seq is larger again.
+    s.powerLoss();
+    s.rc = 1;
+    for (int i = 0; i < 30; ++i) s.cycle(tab, now, 0, false, false);
+    s.powerLoss();
+    s.seq = 40;
+    s.cycle(tab, now, 1, true, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.15f, 143 * 0.4743f, total(tab));
+}
+
+void test_rain_gateway_restarted() {
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    {
+        StationTable before;
+        s.cycle(before, now, 30, true, true);
+    }
+    StationTable tab;  // rc unknown: "rain" is used, the 30 old pulses are not added again
+    s.cycle(tab, now, 2, true, true);
+    s.cycle(tab, now, 3, true, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 5 * 0.4743f, total(tab));
+}
+
+void test_rain_without_rc() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    s.cycle(tab, now, 2, true, true, false);
+    s.cycle(tab, now, 3, true, true, false);
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 5 * 0.4743f, total(tab));
+    s.cycle(tab, now, 1, true, true);  // updated firmware
+    s.cycle(tab, now, 1, true, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 7 * 0.4743f, total(tab));
+}
+
+/// Random rain and losses with other calibrations, learned from the frames.
+void test_rain_random_losses() {
+    uint32_t rnd = 12345;
+    const auto next = [&rnd](uint32_t n) {
+        rnd = rnd * 1664525u + 1013904223u;
+        return (rnd >> 16) % n;
+    };
+    for (const float k : {0.2f, 0.2794f, 0.4743f, 1.0f}) {
+        StationTable tab;
+        uint32_t now = 1000;
+        FakeStation s(k);
+        uint32_t pulses = 1;
+        s.cycle(tab, now, 0, true, true);
+        s.cycle(tab, now, 1, true, true);  // the calibration is learned here
+        for (int i = 0; i < 500; ++i) {
+            const uint32_t n = next(3) == 0 ? next(30) : 0;
+            pulses += n;
+            s.cycle(tab, now, n, next(5) != 0, next(3) != 0);
+        }
+        s.cycle(tab, now, 0, true, true);
+        // Rounding of "rain" only: at most 0.005 mm for each frame.
+        TEST_ASSERT_FLOAT_WITHIN(1.0f, static_cast<float>(pulses) * k, total(tab));
+    }
+}
+
+void test_state_reports_only_the_new_rain() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.5f);
+    s.cycle(tab, now, 0, true, true);
+    s.cycle(tab, now, 2, true, false);
+    s.cycle(tab, now, 1, true, true);
+    JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, tab.find("a")->state));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 0.5f, doc["rain"].as<float>());
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 1.5f, doc["rain_total"].as<float>());
+    TEST_ASSERT_EQUAL(3, doc["rc"].as<int>());
+}
+
 /// The largest frame accepted by the decoder must fit in the MQTT buffer.
 void test_state_json_worst_case_fits() {
     protocol::Telemetry t = frame("123456789012", 4294967295u);
@@ -162,6 +313,14 @@ int main(int, char **) {
     RUN_TEST(test_duplicate_across_millis_wrap);
     RUN_TEST(test_table_full_replaces_the_oldest);
     RUN_TEST(test_pending_flags);
+    RUN_TEST(test_rain_both_acks_lost);
+    RUN_TEST(test_rain_uplink_lost);
+    RUN_TEST(test_rain_counter_wraps);
+    RUN_TEST(test_rain_station_restarted);
+    RUN_TEST(test_rain_gateway_restarted);
+    RUN_TEST(test_rain_without_rc);
+    RUN_TEST(test_rain_random_losses);
+    RUN_TEST(test_state_reports_only_the_new_rain);
     RUN_TEST(test_state_json);
     RUN_TEST(test_state_json_worst_case_fits);
     RUN_TEST(test_discovery_covers_every_field);

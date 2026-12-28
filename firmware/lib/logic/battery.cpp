@@ -35,6 +35,14 @@ bool batteryIsLow(bool known, float volts) {
     return known && volts < kLowBatteryV;
 }
 
+bool batteryCurrentMa(bool charge_ok, float charge_ma, bool load_ok, float load_ma, float &net_ma) {
+    if (!charge_ok || !load_ok) {
+        return false;
+    }
+    net_ma = charge_ma - load_ma;
+    return true;
+}
+
 float ina3221BusVolts(uint16_t reg) {
     return static_cast<float>(static_cast<int16_t>(reg) / 8) * 0.008f;
 }

@@ -12,6 +12,7 @@ const HaSensor kHaSensors[kHaSensorCount] = {
     {"p", "Pressione", "hPa", "atmospheric_pressure", "measurement", false},
     {"rain", "Pioggia ultimo invio", "mm", "precipitation", nullptr, false},
     {"rain_total", "Pioggia cumulata", "mm", "precipitation", "total_increasing", false},
+    {"rc", "Contatore pioggia", "impulsi", nullptr, nullptr, true},
     {"ws", "Vento medio", "m/s", "wind_speed", "measurement", false},
     {"wg", "Raffica", "m/s", "wind_speed", "measurement", false},
     {"wd", "Direzione vento", "°", nullptr, nullptr, false},

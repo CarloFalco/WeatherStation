@@ -31,9 +31,9 @@ radio:                   # docs/spec/03-protocollo-lora.md
   preambolo: {v: 8, tipo: spec, fonte: "spec 03"}
   crc: {v: 1, tipo: spec, fonte: "spec 03: CRC attivo"}
   header_esplicito: {v: 1, tipo: spec, fonte: "SX1276 LoRa, header esplicito (default RadioLib)"}
-  payload_max_byte: {v: 222, tipo: spec, fonte: "spec 03: <= 222 byte"}
+  payload_max_byte: {v: 235, tipo: spec, fonte: "spec 03: <= 235 byte (D-027)"}
 
-payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.6,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3}'
+payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3}'
 ack_esempio: '{"type":"ack","id":"ws-01","seq":1}'
 
 correnti_ma:

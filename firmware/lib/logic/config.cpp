@@ -73,6 +73,14 @@ Set setSensors(Config &c, const char *key, const char *v) {
     if (strcmp(key, "wind_window_ms") == 0) return result(parseInt(v, 1000, 10000, c.wind_window_ms));
     if (strcmp(key, "north_offset_deg") == 0) return result(parseFloat(v, -360.0f, 360.0f, c.north_offset_deg));
     if (strcmp(key, "wind_dir_invert") == 0) return result(parseInt(v, 0, 1, c.wind_dir_invert));
+    if (strcmp(key, "anemo_pullup") == 0) {
+        const bool external = strcmp(v, "external") == 0;
+        if (!external && strcmp(v, "internal") != 0) {
+            return Set::Bad;
+        }
+        c.anemo_pullup_external = external ? 1 : 0;
+        return Set::Ok;
+    }
     if (strcmp(key, "soil_raw_dry") == 0) return result(parseInt(v, 1, 4094, c.soil_raw_dry));
     if (strcmp(key, "soil_raw_wet") == 0) return result(parseInt(v, 1, 4094, c.soil_raw_wet));
     if (strcmp(key, "soil_raw_min") == 0) return result(parseInt(v, 0, 4094, c.soil_raw_min));
@@ -185,14 +193,14 @@ size_t formatConfig(const Config &c, char *out, size_t cap) {
         "; WeatherStation configuration (defaults restored by the reset button)\n"
         "[station]\nid = %s\ninterval_s = %lu\n"
         "[sensors]\nrain_mm_per_pulse = %.4f\nwind_mps_per_hz = %.4f\nwind_window_ms = %lu\n"
-        "north_offset_deg = %.1f\nwind_dir_invert = %u\nsoil_raw_dry = %u\nsoil_raw_wet = %u\n"
+        "north_offset_deg = %.1f\nwind_dir_invert = %u\nanemo_pullup = %s\nsoil_raw_dry = %u\nsoil_raw_wet = %u\n"
         "soil_raw_min = %u\n"
         "shunt_mohm = %.2f\n"
         "[radio]\nfrequency_mhz = %.3f\nbandwidth_khz = %.0f\nspreading_factor = %u\n"
         "coding_rate = %u\nsync_word = 0x%02X\npreamble = %u\ntx_power_dbm = %d\nack_window_ms = %u\n",
         c.id, static_cast<unsigned long>(c.interval_s), static_cast<double>(c.rain_mm_per_pulse),
         static_cast<double>(c.wind_mps_per_hz), static_cast<unsigned long>(c.wind_window_ms),
-        static_cast<double>(c.north_offset_deg), c.wind_dir_invert, c.soil_raw_dry, c.soil_raw_wet, c.soil_raw_min,
+        static_cast<double>(c.north_offset_deg), c.wind_dir_invert, c.anemo_pullup_external != 0 ? "external" : "internal", c.soil_raw_dry, c.soil_raw_wet, c.soil_raw_min,
         static_cast<double>(c.shunt_mohm), static_cast<double>(c.frequency_mhz),
         static_cast<double>(c.bandwidth_khz), c.spreading_factor, c.coding_rate, c.sync_word, c.preamble,
         c.tx_power_dbm, c.ack_window_ms);

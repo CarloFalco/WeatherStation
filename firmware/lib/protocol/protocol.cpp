@@ -13,6 +13,7 @@ const FieldSpec kFields[kFieldCount] = {
     {"p", &Telemetry::p, 1, 300.0f, 1200.0f},
     // Two decimals: one tipping-bucket pulse (0.4743 mm) would lose 5 % with a single one.
     {"rain", &Telemetry::rain, 2, 0.0f, 999.99f},
+    {"rc", &Telemetry::rc, 0, 0.0f, 65535.0f},
     {"ws", &Telemetry::ws, 1, 0.0f, 99.9f},
     {"wg", &Telemetry::wg, 1, 0.0f, 99.9f},
     {"wd", &Telemetry::wd, 0, 0.0f, 360.0f},
@@ -172,7 +173,8 @@ DecodeError decodeTelemetry(const char *data, size_t len, Telemetry &out) {
             return DecodeError::BadField;
         }
         const float x = v.as<float>();
-        if (!isfinite(x) || x < f.min || x > f.max) {
+        if (!isfinite(x) || x < f.min || x > f.max ||
+            (f.member == &Telemetry::rc && x != floorf(x))) {
             return DecodeError::BadField;
         }
         (out.*(f.member)).set(x);

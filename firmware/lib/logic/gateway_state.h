@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "protocol.h"
+#include "rain_tracker.h"
 
 namespace logic {
 
@@ -26,6 +27,7 @@ struct Station {
     char fw[protocol::kVersionSize] = {0};
     uint32_t last_seq = 0;
     uint32_t last_ms = 0;
+    RainTracker rain;
     double rain_total_mm = 0.0;  ///< Sum of the deliveries since the gateway started.
     bool discovery_pending = true;
     bool state_pending = false;
@@ -59,7 +61,7 @@ private:
 };
 
 /**
- * @brief Build the JSON published on meteo/<id>/state: received fields plus rssi, snr and
+ * @brief Build the JSON published on meteo/<id>/state: the fields of @p t plus rssi, snr and
  *        rain_total (cumulative, computed by the gateway).
  * @return Length, or 0 if it does not fit.
  */

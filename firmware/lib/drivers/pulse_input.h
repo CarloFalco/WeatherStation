@@ -18,8 +18,8 @@ namespace drivers {
 
 /// Where the pull-up of a contact is.
 enum class PullUp : uint8_t {
-    External,  ///< Fixed resistor on the PCB (RAIN).
-    Internal,  ///< Internal one, on only between begin() and end() (ANEMO, D-020).
+    External,  ///< Resistor on the PCB.
+    Internal,  ///< Internal one, on only between begin() and end() (D-020).
 };
 
 class PulseInput {
@@ -28,25 +28,29 @@ public:
      * @param pin         GPIO number.
      * @param lockout_us  Debounce time.
      * @param pull        External or internal pull-up.
+     * @param parkable    True to park the pin when it is not counting (ANEMO).
      * @param log         Optional buffer for the pulse timestamps (us from begin()).
      * @param log_size    Capacity of @p log; later pulses are counted but not logged.
      */
-    PulseInput(int pin, uint32_t lockout_us, PullUp pull, uint32_t *log = nullptr, size_t log_size = 0)
-        : pin_(static_cast<gpio_num_t>(pin)), debouncer_(lockout_us), pull_(pull), log_(log), log_size_(log_size) {}
+    PulseInput(int pin, uint32_t lockout_us, PullUp pull, bool parkable = false, uint32_t *log = nullptr, size_t log_size = 0)
+        : pin_(static_cast<gpio_num_t>(pin)), debouncer_(lockout_us), pull_(pull), parkable_(parkable), log_(log), log_size_(log_size) {}
 
     /// Configure the pin and start counting from the current level: a contact that is already
-    /// closed is not a pulse. With the internal pull-up it first waits for the filter to charge.
+    /// closed is not a pulse. A parkable input first waits for the filter to charge.
     bool begin();
-    /// Stop counting. With the internal pull-up the pin is also parked.
+    /// Stop counting. A parkable input is also parked.
     void end();
     /**
-     * @brief Park an input with internal pull-up: pull-up off, pull-down on, input buffer off.
+     * @brief Park the input: pull-up off, input buffer off, pull-down on only with PullUp::Internal.
      *
-     * A contact resting closed to GND then draws no current and the pad never floats. The state is
+     * Internal: a contact resting closed draws no current and the pad never floats. External: the
+     * resistor defines the level, and a pull-down would draw current through it. The state is
      * latched with the LP pad hold, so it survives deep sleep (LP peripherals are powered down
      * there) and resets, until begin(). LP GPIOs (0-7) only. Can be called at any time.
      */
     void park();
+    /// Change the pull-up type (known only after reading the configuration) and park again.
+    void setPullUp(PullUp pull);
 
     /// Atomically read and clear the counter.
     uint32_t take();
@@ -69,6 +73,7 @@ private:
     gpio_num_t pin_;
     logic::Debouncer debouncer_;
     PullUp pull_;
+    bool parkable_;
     uint32_t *log_;
     size_t log_size_;
     size_t logged_ = 0;

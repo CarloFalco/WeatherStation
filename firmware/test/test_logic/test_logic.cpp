@@ -143,6 +143,18 @@ void test_ina3221_conversion() {
     TEST_ASSERT_EQUAL_FLOAT(0.0f, logic::ina3221CurrentMa(0x3E80, 0.0f));
 }
 
+void test_battery_current() {
+    float i = 99.0f;
+    TEST_ASSERT_TRUE(logic::batteryCurrentMa(true, 120.0f, true, 20.0f, i));
+    TEST_ASSERT_EQUAL_FLOAT(100.0f, i);  // sun: charging
+    TEST_ASSERT_TRUE(logic::batteryCurrentMa(true, 0.0f, true, 5.0f, i));
+    TEST_ASSERT_EQUAL_FLOAT(-5.0f, i);  // night: discharging
+    i = 99.0f;
+    TEST_ASSERT_FALSE(logic::batteryCurrentMa(false, 0.0f, true, 5.0f, i));
+    TEST_ASSERT_FALSE(logic::batteryCurrentMa(true, 5.0f, false, 0.0f, i));
+    TEST_ASSERT_EQUAL_FLOAT(99.0f, i);
+}
+
 void test_debounce_counts_once_per_pulse() {
     logic::Debouncer d(logic::kRainLockoutUs);
     d.reset(true, 0);
@@ -243,6 +255,7 @@ int main(int, char **) {
     RUN_TEST(test_battery_soc);
     RUN_TEST(test_battery_low);
     RUN_TEST(test_ina3221_conversion);
+    RUN_TEST(test_battery_current);
     RUN_TEST(test_debounce_counts_once_per_pulse);
     RUN_TEST(test_debounce_initial_level);
     RUN_TEST(test_debounce_anemometer_speed);

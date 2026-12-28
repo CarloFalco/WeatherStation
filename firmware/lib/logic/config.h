@@ -19,6 +19,7 @@ struct Config {
     uint32_t wind_window_ms = 3000;
     float north_offset_deg = 0.0f;  ///< Raw vane angle when it points to North.
     uint8_t wind_dir_invert = 0;    ///< 1 if the raw angle decreases turning clockwise.
+    uint8_t anemo_pullup_external = 0;  ///< 1: 100k fitted on the PCB (jumper JP4, D-021).
     uint16_t soil_raw_dry = 3000;
     uint16_t soil_raw_wet = 1300;
     uint16_t soil_raw_min = 200;  ///< Lower readings mean that the probe is missing (about 0.2 V).

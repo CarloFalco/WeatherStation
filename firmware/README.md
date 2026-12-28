@@ -69,12 +69,13 @@ scartato e resta il default; le chiavi sconosciute sono ignorate; `;` e `#` iniz
 | Sezione | Chiave | Default | Limiti | Note |
 |---------|--------|---------|--------|------|
 | station | `id` | ws-01 | 1-12 caratteri `A-Z a-z 0-9 - _` | unico per stazione |
-| station | `interval_s` | 600 | 60-86400 | alzato da solo se supera l'1% di duty cycle (70 s a SF7) |
+| station | `interval_s` | 600 | 60-86400 | alzato da solo se supera l'1% di duty cycle (74 s a SF7) |
 | sensors | `rain_mm_per_pulse` | 0.4743 | 0.001-10 | |
 | sensors | `wind_mps_per_hz` | 0.667 | 0.001-20 | |
 | sensors | `wind_window_ms` | 3000 | 1000-10000 | incide sul consumo |
 | sensors | `north_offset_deg` | 0 | -360-360 | angolo letto con la banderuola verso Nord |
 | sensors | `wind_dir_invert` | 0 | 0-1 | 1 se l'angolo cala girando in senso orario |
+| sensors | `anemo_pullup` | internal | internal, external | vedi "Pull-up dell'anemometro" |
 | sensors | `soil_raw_dry`, `soil_raw_wet` | 3000, 1300 | 1-4094 | letture ADC in aria e in acqua (log "soil raw") |
 | sensors | `soil_raw_min` | 200 | 0-4094 | sotto questa lettura la sonda è assente e `soil` viene omesso; deve stare sotto entrambe le tarature |
 | sensors | `shunt_mohm` | 100 | 1-1000 | |
@@ -92,19 +93,31 @@ Dopo il ripristino l'id torna `ws-01`.
 - Contatto pioggia o tasto bloccato chiuso: non risveglia più la stazione a livello basso. Per la
   pioggia resta un solo risveglio alla riapertura, che riabilita il conteggio; per il tasto si
   ricontrolla al risveglio successivo. L'esclusione vale anche per un contatto che rimbalza di continuo (oltre 200 risvegli per periodo).
-- Anemometro: il pull-up interno di GPIO3 è acceso solo durante la finestra vento; poi e in deep sleep
-  c'è il pull-down, così un rotore fermo a reed chiuso non consuma (D-020). La resistenza esterna da 100k
-  **non** va montata: col pull-down attivo assorbirebbe circa 23 uA continui a reed aperto.
 - Batteria sotto 3,3 V: nessuna trasmissione, sonno di 1 h. Se l'INA3221 manca la tensione è
   ignota e la stazione continua a trasmettere.
 - Reset per watchdog, panic o brownout: il ciclo viene saltato e si dorme un periodo intero.
 - Un sensore che non risponde o dà un valore impossibile viene omesso. L'anemometro è un semplice
   contatto: scollegato è indistinguibile da vento nullo.
 
+### Pull-up dell'anemometro (`anemo_pullup`, jumper JP4)
+
+Se il rotore si ferma col reed chiuso, un pull-up sempre alimentato consuma di continuo.
+
+| R10 (100k) | JP4 | `anemo_pullup` | GPIO3 fuori dalla misura | Consumo in deep sleep |
+|------------|-----|----------------|--------------------------|-----------------------|
+| non montata | aperto | `internal` (default) | pull-down interno | nessuno, reed aperto o chiuso |
+| montata | 2-3 (3V3_SW) | `external` | nessun pull, ingresso disattivato: la 100k lo tiene a 0 V | nessuno, reed aperto o chiuso |
+| montata | 1-2 (3V3 fisso) | `external` | nessun pull, ingresso disattivato: la 100k lo tiene a 3,3 V | 0 a reed aperto, **33 uA** (0,8 mAh/giorno) a reed chiuso |
+
+Con R10 montata su 3V3 fisso e `internal` il pull-down assorbirebbe circa 23 uA continui a reed aperto:
+la chiave deve corrispondere al montaggio. Durante la misura, a reed chiuso: circa 72 uA con
+`internal`, 33 uA con `external`. Valori calcolati (pull interni 45 kohm tipici), da misurare.
+Il tempo morto di 2 ms copre entrambi i casi.
+
 ## Base e Home Assistant
 
 - `meteo/<id>/state` (retained): campi della telemetria più `rssi`, `snr`, `rain_total`.
-- `rain` è la pioggia dell'ultimo invio; `rain_total` è la somma da quando la base è accesa
+- `rain` è la pioggia nuova dell'ultimo invio, ripulita da quella già ricevuta (campo `rc`, D-027); `rain_total` è la somma da quando la base è accesa
   (riparte da zero al riavvio, gestito da Home Assistant con `total_increasing`): per le statistiche
   usare questa.
 - `meteo/gateway/status`: `online` / `offline`.

@@ -26,7 +26,7 @@ struct HaSensor {
 };
 
 /// Every measurement of the protocol plus rssi, snr and rain_total.
-constexpr size_t kHaSensorCount = 16;
+constexpr size_t kHaSensorCount = 17;
 extern const HaSensor kHaSensors[kHaSensorCount];
 
 /// meteo/<id>/state. @return Length or 0 if it does not fit.

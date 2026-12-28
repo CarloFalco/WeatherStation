@@ -28,6 +28,7 @@ static void assertSame(const Config &a, const Config &b) {
     TEST_ASSERT_EQUAL_UINT32(a.wind_window_ms, b.wind_window_ms);
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, a.north_offset_deg, b.north_offset_deg);
     TEST_ASSERT_EQUAL(a.wind_dir_invert, b.wind_dir_invert);
+    TEST_ASSERT_EQUAL(a.anemo_pullup_external, b.anemo_pullup_external);
     TEST_ASSERT_EQUAL(a.soil_raw_dry, b.soil_raw_dry);
     TEST_ASSERT_EQUAL(a.soil_raw_wet, b.soil_raw_wet);
     TEST_ASSERT_EQUAL(a.soil_raw_min, b.soil_raw_min);
@@ -61,7 +62,7 @@ void test_shipped_file_equals_defaults() {
     ss << f.rdbuf();
     Config c;
     const auto r = parse(ss.str(), c);
-    TEST_ASSERT_EQUAL(19, r.accepted);
+    TEST_ASSERT_EQUAL(20, r.accepted);
     TEST_ASSERT_EQUAL(0, r.rejected);
     TEST_ASSERT_EQUAL(0, r.unknown);
     assertSame(Config{}, c);
@@ -109,6 +110,27 @@ void test_tx_power_is_limited_to_14_dbm() {
     }
 }
 
+void test_anemometer_pull_up() {
+    Config c;
+    TEST_ASSERT_EQUAL(0, c.anemo_pullup_external);
+    parse("[sensors]\nanemo_pullup = external\n", c);
+    TEST_ASSERT_EQUAL(1, c.anemo_pullup_external);
+    parse("[sensors]\nanemo_pullup = internal\n", c);
+    TEST_ASSERT_EQUAL(0, c.anemo_pullup_external);
+    const auto r = parse("[sensors]\nanemo_pullup = 100k\n", c);
+    TEST_ASSERT_EQUAL(1, r.rejected);
+    TEST_ASSERT_EQUAL(0, c.anemo_pullup_external);
+}
+
+void test_rain_counters() {
+    logic::RetainedData d;
+    logic::addRainPulses(d, 65530);
+    d.rain_pending = 0;  // delivered: the cumulative counter does not change
+    logic::addRainPulses(d, 10);
+    TEST_ASSERT_EQUAL_UINT32(10, d.rain_pending);
+    TEST_ASSERT_EQUAL_UINT16(4, d.rain_count);
+}
+
 void test_unknown_keys_and_sections_are_ignored() {
     Config c;
     const auto r = parse("id = x\n[station]\nfoo = 1\n[wifi]\nssid = y\n", c);
@@ -140,13 +162,14 @@ void test_format_round_trip() {
     a.interval_s = 1200;
     a.north_offset_deg = 123.4f;
     a.wind_dir_invert = 1;
+    a.anemo_pullup_external = 1;
     a.shunt_mohm = 50.0f;
     char buf[1024];
     const size_t n = logic::formatConfig(a, buf, sizeof(buf));
     TEST_ASSERT_GREATER_THAN(0, n);
     Config b;
     const auto r = logic::parseConfig(buf, n, b);
-    TEST_ASSERT_EQUAL(19, r.accepted);
+    TEST_ASSERT_EQUAL(20, r.accepted);
     TEST_ASSERT_EQUAL(0, r.rejected);
     assertSame(a, b);
     TEST_ASSERT_EQUAL(0, logic::formatConfig(a, buf, 100));
@@ -156,7 +179,7 @@ void test_period_respects_duty_cycle() {
     Config c;
     TEST_ASSERT_EQUAL_UINT32(600, logic::effectivePeriodS(c));
     c.interval_s = 60;
-    TEST_ASSERT_EQUAL_UINT32(70, logic::effectivePeriodS(c));  // 2 x 348.4 ms at 1 %
+    TEST_ASSERT_EQUAL_UINT32(74, logic::effectivePeriodS(c));  // 2 x 368.9 ms at 1 %
     c.interval_s = 600;
     c.spreading_factor = 12;
     TEST_ASSERT_GREATER_THAN_UINT32(1400, logic::effectivePeriodS(c));
@@ -201,6 +224,8 @@ int main(int, char **) {
     RUN_TEST(test_values_comments_and_crlf);
     RUN_TEST(test_invalid_values_keep_defaults);
     RUN_TEST(test_tx_power_is_limited_to_14_dbm);
+    RUN_TEST(test_anemometer_pull_up);
+    RUN_TEST(test_rain_counters);
     RUN_TEST(test_unknown_keys_and_sections_are_ignored);
     RUN_TEST(test_binary_garbage_is_harmless);
     RUN_TEST(test_degenerate_soil_calibration);

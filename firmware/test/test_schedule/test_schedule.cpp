@@ -108,6 +108,7 @@ void test_stuck_button_is_served_once() {
 /// Same values as tools/energy_budget.py (Semtech formula).
 void test_airtime() {
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 348.416f, loraAirtimeMs(222, 7, 125.0f, 5, 8));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 368.896f, loraAirtimeMs(235, 7, 125.0f, 5, 8));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 77.056f, loraAirtimeMs(35, 7, 125.0f, 5, 8));
     TEST_ASSERT_EQUAL_UINT32(70, minPeriodForDutyCycle(348.416f, 2));
 }

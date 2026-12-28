@@ -45,10 +45,12 @@ Accept StationTable::accept(const protocol::Telemetry &t, float rssi_dbm, float 
         snprintf(s.fw, sizeof(s.fw), "%s", t.fw);
         s.discovery_pending = true;
     }
+    protocol::Telemetry out = t;
     if (t.rain.present) {
-        s.rain_total_mm += static_cast<double>(t.rain.value);
+        out.rain.value = s.rain.update(t);  // without what a lost ACK made the station repeat
+        s.rain_total_mm += static_cast<double>(out.rain.value);
     }
-    s.state_pending = buildStateJson(t, rssi_dbm, snr_db, s.rain_total_mm, s.state, sizeof(s.state)) > 0;
+    s.state_pending = buildStateJson(out, rssi_dbm, snr_db, s.rain_total_mm, s.state, sizeof(s.state)) > 0;
     return Accept::New;
 }
 

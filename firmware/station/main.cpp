@@ -62,7 +62,7 @@ logic::RetainedData g_state;
 
 uint32_t g_wind_log[kWindLogSize];
 drivers::PulseInput g_rain(pins::RAIN, logic::kRainLockoutUs, drivers::PullUp::External);
-drivers::PulseInput g_anemo(pins::ANEMO, logic::kAnemoLockoutUs, drivers::PullUp::Internal, g_wind_log, kWindLogSize);
+drivers::PulseInput g_anemo(pins::ANEMO, logic::kAnemoLockoutUs, drivers::PullUp::Internal, true, g_wind_log, kWindLogSize);
 drivers::SensorRail g_rail(pins::SENS_EN, pins::I2C_SDA, pins::I2C_SCL);
 drivers::LightSleeper g_sleeper;
 
@@ -83,7 +83,7 @@ int64_t rtcNowUs() {
 
 /// Move the pulses counted by the ISR into the retained counter and save the state.
 void commitState() {
-    g_state.rain_pending += g_rain.take();
+    logic::addRainPulses(g_state, g_rain.take());
     logic::saveRetained(g_block, g_state);
 }
 
@@ -114,6 +114,12 @@ void ensureRadioAsleep(bool started) {
     }
     const bool ready = started || g_radio.begin(radioParams(g_state.config));
     g_state.radio_asleep = (ready && g_radio.sleep()) ? 1 : 0;
+}
+
+/// Park ANEMO according to the configured pull-up (jumper JP4).
+void applyAnemoPullUp() {
+    g_anemo.setPullUp(g_state.config.anemo_pullup_external != 0 ? drivers::PullUp::External
+                                                                : drivers::PullUp::Internal);
 }
 
 /// End of every path: schedule the wake-up sources and enter deep sleep.
@@ -244,13 +250,23 @@ bool measure(protocol::Telemetry &t) {
     drivers::Ina3221Reading ina;
     if (ina_ok && drivers::readIna3221(ina)) {
         // Spec 01: CH1 load, CH2 battery, CH3 panel.
+        // Below 1 V a channel is not wired: with a flat cell the station would be off.
         const float volts = logic::ina3221BusVolts(ina.bus[1]);
-        if (volts > 1.0f) {  // below: CH2 not wired, not a flat cell (the station would be off)
+        const bool battery_ok = volts > 1.0f;
+        const bool load_ok = logic::ina3221BusVolts(ina.bus[0]) > 1.0f;
+        const float charge_ma = logic::ina3221CurrentMa(ina.shunt[1], c.shunt_mohm);
+        const float load_ma = logic::ina3221CurrentMa(ina.shunt[0], c.shunt_mohm);
+        if (battery_ok) {
             t.vbat.set(volts);
             t.soc.set(logic::batterySoc(volts));
-            t.ibat.set(logic::ina3221CurrentMa(ina.shunt[1], c.shunt_mohm));
         }
-        t.iload.set(logic::ina3221CurrentMa(ina.shunt[0], c.shunt_mohm));
+        if (load_ok) {
+            t.iload.set(load_ma);
+        }
+        float net_ma = 0.0f;
+        if (logic::batteryCurrentMa(battery_ok, charge_ma, load_ok, load_ma, net_ma)) {
+            t.ibat.set(net_ma);
+        }
         t.ipan.set(logic::ina3221CurrentMa(ina.shunt[2], c.shunt_mohm));
     }
     if (logic::batteryIsLow(t.vbat.present, t.vbat.value)) {
@@ -330,6 +346,7 @@ bool runCycle() {
     commitState();
     // Pulses arriving from now on belong to the next frame.
     const uint32_t delivered = g_state.rain_pending;
+    t.rc.set(g_state.rain_count);  // same instant as "delivered"
     t.rain.set(logic::rainMmFromPulses(delivered, g_state.config.rain_mm_per_pulse));
 
     char frame[protocol::kMaxPayloadBytes + 1];
@@ -384,17 +401,18 @@ void setup() {
     drivers::disableUart0();
 #endif
     startWatchdog();
-    // Parked at every boot, so every path to deep sleep (rain, low battery, fault, or a watchdog
-    // reset in the middle of the wind window) finds it so; sampleWind() parks it again.
-    g_anemo.park();
     g_radio.initPins();
 
     const bool retained_ok = logic::loadRetained(g_block, g_state);
+    // Parked at every boot, so every path to deep sleep (rain, low battery, fault, or a watchdog
+    // reset in the middle of the wind window) finds it so; sampleWind() parks it again.
+    applyAnemoPullUp();
     g_rain.begin();
     g_sleeper.add(&g_rain);
     const bool rain_wake = (ext1 & (1U << pins::RAIN)) != 0;
     if (from_deep_sleep && retained_ok) {
-        g_state.rain_pending += logic::rainPulsesAtBoot(rain_wake, g_rain.lowCounted(), g_state.rain_low_at_sleep != 0);
+        logic::addRainPulses(g_state, logic::rainPulsesAtBoot(rain_wake, g_rain.lowCounted(),
+                                                              g_state.rain_low_at_sleep != 0));
         g_state.rain_wakes += rain_wake ? 1 : 0;
     }
     gpio_hold_dis(static_cast<gpio_num_t>(pins::BTN_RESET));
@@ -413,6 +431,7 @@ void setup() {
         LOG("config %s: %u ok, %u rejected (first line %u), %u unknown\n", found ? "loaded" : "missing, defaults",
             rep.accepted, rep.rejected, rep.first_bad_line, rep.unknown);
         (void)found;
+        applyAnemoPullUp();
     }
     const uint32_t period_s = logic::effectivePeriodS(g_state.config);
     commitState();
@@ -430,6 +449,7 @@ void setup() {
         const bool saved = drivers::restoreDefaultConfig(g_state.config);
         LOG("defaults restored, saved %d\n", saved);
         (void)saved;
+        applyAnemoPullUp();
         g_state.next_cycle_us = 0;  // send at once: visible confirmation on the gateway
         g_state.sleep_limit_s = logic::effectivePeriodS(g_state.config);
     }

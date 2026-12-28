@@ -9,7 +9,7 @@ namespace drivers {
 
 namespace {
 /// Charge time of 1k + 10 nF through the internal pull-up: 0.7 ms to VIH with the typical 45k
-/// (datasheet table 5-4, no tolerance given), 1.4 ms if it were twice as large.
+/// (datasheet table 5-4, no tolerance given), 1.5 ms with the external 100k.
 /// At least 3 ms are guaranteed: delay(n) may last up to one 1 ms tick less than n.
 constexpr uint32_t kChargeMs = 4;
 }  // namespace
@@ -33,7 +33,7 @@ bool PulseInput::begin() {
         return false;
     }
     gpio_sleep_sel_dis(pin_);  // keep input and pull-up active in light sleep
-    if (pull_ == PullUp::Internal) {
+    if (parkable_) {
         delay(kChargeMs);
     }
 
@@ -60,7 +60,7 @@ void PulseInput::end() {
         gpio_set_intr_type(pin_, GPIO_INTR_DISABLE);
         active_ = false;
     }
-    if (pull_ == PullUp::Internal) {
+    if (parkable_) {
         park();
     }
 }
@@ -73,8 +73,17 @@ void PulseInput::park() {
     rtc_gpio_init(pin_);
     rtc_gpio_set_direction(pin_, RTC_GPIO_MODE_DISABLED);
     rtc_gpio_pullup_dis(pin_);
-    rtc_gpio_pulldown_en(pin_);
+    if (pull_ == PullUp::Internal) {
+        rtc_gpio_pulldown_en(pin_);
+    } else {
+        rtc_gpio_pulldown_dis(pin_);
+    }
     rtc_gpio_hold_en(pin_);
+}
+
+void PulseInput::setPullUp(PullUp pull) {
+    pull_ = pull;
+    park();
 }
 
 void PulseInput::isr(void *self) {
