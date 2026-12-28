@@ -1,0 +1,48 @@
+# 02 - Firmware
+
+## Stack
+PlatformIO con piattaforma **pioarduino** (la piattaforma espressif32 ufficiale non offre Arduino per il C6), Arduino core 3.x, versione bloccata:
+`platform = https://github.com/pioarduino/platform-espressif32/releases/download/55.03.39/platform-espressif32.zip`
+(se esiste una release stabile più recente e compila, usarla e annotarlo). Librerie: RadioLib, ArduinoJson 7, Adafruit BME280; versioni bloccate.
+Ambienti: `station`, `station-release`, `gateway`, `native` (test Unity).
+
+## Struttura
+```
+firmware/
+  platformio.ini
+  station/   main, config/pins.h
+  gateway/   main
+  lib/logic/     C++ puro, senza Arduino.h, coperto da test native
+  lib/drivers/   sensori, LoRa, alimentazione
+  lib/protocol/  codifica/decodifica condivisa tra stazione e base
+  data/config.ini
+  test/
+```
+
+## Ciclo della stazione
+1. Causa del risveglio. Pioggia: conta, torna a dormire per il tempo residuo (< 0,5 s, radio spenta).
+2. Accendi 3V3_SW, attendi la stabilizzazione, leggi i sensori I2C e la sonda.
+3. Campiona il vento (default 3 s) in light sleep tra gli impulsi: media e raffica.
+4. Spegni 3V3_SW: prima chiudi I2C e metti SDA/SCL in ingresso.
+5. Trasmetti, attendi ACK, eventuale ritentativo.
+6. Radio in sleep, deep sleep fino al ciclo successivo (periodo fisso, senza deriva).
+
+## Comportamenti
+- Contatori pioggia e sequenza in RTC RAM; la pioggia si azzera solo dopo consegna confermata.
+- Antirimbalzo su tutti gli ingressi a impulsi; impulsi di pioggia contati anche da sveglio.
+- Ingresso di sveglia bloccato basso: escluso per quel ciclo, mai un loop di risvegli.
+- Batteria < 3,3 V: niente trasmissione, sonno di 1 h.
+- Watchdog sull'intero ciclo; qualunque errore porta comunque al deep sleep.
+- Tasto reset premuto 3 s: ripristina la configurazione di default.
+- Configurazione in `/config.ini` su LittleFS: id, intervallo, mm per impulso, m/s per Hz, offset nord, taratura sonda, shunt, parametri radio.
+
+## Ricevitore base
+- Riceve, valida (id, seq, formato), risponde con ACK, pubblica su MQTT `meteo/<id>/state` (JSON, retained).
+- MQTT discovery di Home Assistant per ogni campo; scarta i duplicati per `seq`; aggiunge RSSI e SNR.
+- WiFi e broker in `secrets.h` (ignorato da git, con `secrets.h.example`). Riconnessione automatica.
+- Scheda da `parametri.yaml` (`gateway.board`), pinout in un header dedicato.
+
+## Qualità
+- `scripts/check.py` (multipiattaforma): build di tutti gli ambienti, `pio test -e native`, `energy_budget.py`. Deve essere verde prima di ogni commit di firmware.
+- Test native minimi: protocollo (andata/ritorno, campi assenti, messaggi corrotti), pioggia, vento, umidità terreno, stato batteria.
+- Commenti Doxygen in inglese; documentazione in italiano. CI GitHub Actions: check + binari allegati alla release.

@@ -1,0 +1,24 @@
+# Modificabile dall'utente. da_confermare: true = valore ipotizzato, non blocca il lavoro.
+stazione: {id: ws-01, intervallo_s: 600}
+gateway:  {board: esp32-c6-devkitc-1, da_confermare: true}
+batteria: {tipo: "Li-ion 1S 18650 protetta", capacita_mah: 3000, da_confermare: true}
+pannello: {larghezza_mm: 170, altezza_mm: 170, spessore_mm: 3, tensione_v: 6, potenza_w: 4, da_confermare: true}
+caricatore: {modello: "modulo solare 1S (es. CN3791)", ingombro_mm: [45, 25, 15], da_confermare: true}
+lora: {chip: SX1276, ingombro_modulo_mm: [30, 25, 8], antenna: "868 MHz, SMA", da_confermare: true}
+pluviometro: {mm_per_impulso: 0.4743, da_confermare: true}
+anemometro: {mps_per_hz: 0.667, da_confermare: true}
+moduli_mm:            # misurare col calibro
+  bme280: {l: 15, p: 12, h: 4, da_confermare: true}
+  as5600: {l: 23, p: 23, h: 4, da_confermare: true}
+  ina3221: {l: 40, p: 25, h: 15, da_confermare: true}
+  sonda_terreno: {l: 98, p: 23, h: 6, da_confermare: true}
+palo: {diametro_mm: 40, da_confermare: true}
+stampante: {volume_mm: [220, 220, 250], ugello_mm: 0.4, da_confermare: true}
+minuteria: {cuscinetti: "da scegliere in base a ciò che è reperibile", reed: "GPS14A 2.7x14"}
+cad:
+  base: {produci: true}
+  pluviometro: {produci: false}
+  direzione_vento: {produci: true}
+  anemometro: {produci: true}
+  schermo_bme280: {produci: true}
+  sonda_terreno: {produci: true}

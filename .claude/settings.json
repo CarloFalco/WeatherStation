@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git add *)", "Bash(git commit *)",
+      "Bash(git checkout *)", "Bash(git switch *)", "Bash(git branch *)", "Bash(git merge *)", "Bash(git tag *)",
+      "Bash(git push)", "Bash(git push origin *)", "Bash(git ls-remote *)", "Bash(git rm *)", "Bash(git mv *)",
+      "Bash(gh release *)", "Bash(gh run *)",
+      "Bash(pio run)", "Bash(pio run -e *)", "Bash(pio test *)", "Bash(pio pkg *)",
+      "Bash(kicad-cli *)", "Bash(python scripts/check.py*)", "Bash(python cad/check.py*)", "Bash(python tools/*)",
+      "Bash(java -jar *freerouting*)", "WebSearch", "WebFetch"
+    ],
+    "deny": [
+      "Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)", "Bash(git push * -f*)", "Bash(git push * --delete*)", "Bash(git push origin --delete*)",
+      "Bash(git tag -d*)", "Bash(git branch -D*)",
+      "Bash(pio run -t upload*)", "Bash(pio run * -t upload*)", "Bash(gh repo delete*)"
+    ]
+  }
+}
