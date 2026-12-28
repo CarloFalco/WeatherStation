@@ -1,0 +1,52 @@
+"""Ingombri dei componenti comprati (solo per assiemi e controlli, non si stampano)."""
+from params import Q
+from util import Voce, cyl, cyl_x, cyl_y, hexprism, ring
+
+ACCIAIO = (150, 155, 165)
+OTTONE = (190, 160, 90)
+MAGNETE = (200, 60, 60)
+PCB = (30, 120, 70)
+NERO = (40, 40, 45)
+
+
+def acciaio(nome, solido, gruppo="fisso", colore=ACCIAIO):
+    return Voce(nome, solido, colore, Q.densita.acciaio, gruppo)
+
+
+def cuscinetto(nome, z0):
+    """608 come due anelli: interno rotante, esterno fisso."""
+    c = Q.cuscinetto
+    ri, re, z1 = c.d_int / 2, c.d_est / 2, z0 + c.b
+    return [acciaio(nome + "_int", ring(ri, 6.0, z0, z1), "rotante"),
+            acciaio(nome + "_est", ring(re - 2.0, re, z0, z1))]
+
+
+def dado_m8(nome, z0, gruppo="rotante"):
+    s = hexprism(Q.viteria.m8_dado_ch, z0, z0 + Q.viteria.m8_dado_h) - cyl(Q.cuscinetto.d_int / 2, z0 - 1, z0 + 20)
+    return acciaio(nome, s, gruppo)
+
+
+def dado_cieco_m8(nome, z0, z_barra, gruppo="rotante"):
+    af, h = Q.viteria.m8_dado_ch, Q.viteria.m8_cieco_h
+    s = hexprism(af, z0, z0 + 6.5) + cyl(af / 2, z0 + 6.5, z0 + h)
+    s -= cyl(Q.cuscinetto.d_int / 2, z0 - 1, z_barra)
+    return acciaio(nome, s, gruppo)
+
+
+def rondella(nome, ri, re, z0, h, x=0, y=0, gruppo="rotante"):
+    return acciaio(nome, ring(ri, re, z0, z0 + h, x, y), gruppo)
+
+
+def vite_z(nome, d_gambo, d_testa, h_testa, x, y, z_sotto_testa, lung, su=True, gruppo="fisso"):
+    """Vite verticale. su=True: punta verso +Z (testa sotto); altrimenti testa sopra."""
+    if su:
+        s = cyl(d_testa / 2, z_sotto_testa - h_testa, z_sotto_testa, x, y) + \
+            cyl(d_gambo / 2, z_sotto_testa, z_sotto_testa + lung, x, y)
+    else:
+        s = cyl(d_testa / 2, z_sotto_testa, z_sotto_testa + h_testa, x, y) + \
+            cyl(d_gambo / 2, z_sotto_testa - lung, z_sotto_testa, x, y)
+    return acciaio(nome, s, gruppo)
+
+
+def inserto(nome, d_foro, prof, x, y, z0, d_int):
+    return Voce(nome, ring(d_int / 2, d_foro / 2 - 0.01, z0, z0 + prof, x, y), OTTONE, 8.5)

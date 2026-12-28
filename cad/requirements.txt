@@ -1,0 +1,7 @@
+build123d==0.15.0
+trimesh>=5
+pyyaml>=6
+numpy>=2
+pillow>=10
+rtree>=1.4
+embreex>=4            # raggi veloci per trimesh (controllo pareti)
