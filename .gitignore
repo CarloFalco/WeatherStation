@@ -22,8 +22,6 @@ secrets.h
 fp-info-cache
 ~*.lck
 *.bak
-hardware/**/*.dsn
-hardware/**/*.ses
 
 # CAD: le uscite si rigenerano, si allegano alla release
 cad/out/
