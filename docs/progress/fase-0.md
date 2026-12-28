@@ -7,17 +7,19 @@
 - Budget energetico `tools/energy_budget.py`.
 
 ## Prove eseguite (2026-12-28)
-`python scripts/check.py`: verde (3 build, test native, budget).
+- `python scripts/check.py`: verde in locale e nella CI GitHub (run 52305437586, commit `90ff5ec`).
+- Verificatore indipendente: FAIL al primo giro (binari cancellati tra una build e l'altra; budget senza controllo dei 12 mesi), PASS dopo le correzioni.
 
-| Caso | Riposo | Ciclo | Consumo | Autonomia calcolata |
-|------|--------|-------|---------|---------------------|
-| Nominale | 40,3 uA | 62,3 mAs | 3,50 mAh/g | 22,5 mesi |
-| Peggiore (ritentativo sempre, nessun ACK, reed bloccati chiusi) | 143,5 uA | 92,1 mAs | 7,55 mAh/g | 10,4 mesi |
+| Caso | Riposo | Ciclo | Autonomia calcolata |
+|------|--------|-------|---------------------|
+| Nominale | 44,4 uA | 70,9 mAs | 20,0 mesi |
+| Nominale + autoscarica cella 2%/mese | 44,4 uA | 70,9 mAs | 13,3 mesi |
+| Nominale + cella e protezione 5%/mese (valore generico) | 44,4 uA | 70,9 mAs | 8,9 mesi |
+| Peggiore (ritentativo sempre, nessun ACK, RAIN bloccato chiuso) | 125,0 uA | 109,9 mAs | 10,1 mesi |
 
 ## Decisioni
-Da D-001 a D-013 in `docs/decisioni.md`.
+Da D-001 a D-015 in `docs/decisioni.md`.
 
 ## Non verificato
-- Nessuna corrente è misurata: 12 valori vengono da datasheet, 3 sono stime (TX SX1276, sonda terreno, pull-up I2C); anche varie durate sono stime.
-- Il caso peggiore non raggiunge i 12 mesi: SYS-04 è rispettato solo nel caso nominale.
-- Firmware solo scheletro: il ciclo completo è nella fase 2. La CI non è ancora stata eseguita su GitHub.
+- Nessuna corrente è misurata: i valori vengono da datasheet o sono stime marcate in `tools/energy_budget.yaml`.
+- SYS-04 è rispettato nel caso nominale; non lo è nel caso peggiore e con autoscarica del 5%/mese. Serve il datasheet della cella reale.

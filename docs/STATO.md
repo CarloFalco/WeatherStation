@@ -1,6 +1,6 @@
 # Stato del progetto
 
-Ultimo aggiornamento: 2026-12-28 — fase 0 in chiusura, fasi 1 e 4 (sensori) avviate in parallelo su richiesta dell'utente.
+Ultimo aggiornamento: 2026-12-28 — fase 0 chiusa; fasi 1, 2, 3 e 4 in parallelo su richiesta dell'utente.
 
 ## Fase corrente
 Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget energetico preliminare (tag `v4.0.0-alpha.1`).
@@ -12,9 +12,9 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Verifica strumenti | fatto |
 | Scaffold repository | fatto, `scripts/check.py` verde |
 | Riferimenti e datasheet in `docs/riferimenti/` | fatto (commit `8972a56`) |
-| Budget energetico preliminare (`tools/energy_budget.py`) | fatto: nominale 22,5 mesi, caso peggiore 10,4 mesi |
-| Verificatore | FAIL al primo giro; D1 e D2 corretti e ricontrollati dall'orchestratore. Mancano CI verde, merge, tag |
-| Tag e release `v4.0.0-alpha.1` | da fare |
+| Budget energetico preliminare (`tools/energy_budget.py`) | fatto: nominale 20,0 mesi, caso peggiore 10,1 |
+| Verificatore | PASS al secondo giro, CI verde |
+| Tag e release `v4.0.0-alpha.1` | fatto |
 
 ## Lavori in parallelo (se la sessione si interrompe: controllare i file non committati e riprendere)
 | Lavoro | Agente | Cartella | Stato |
