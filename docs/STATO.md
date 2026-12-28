@@ -22,7 +22,7 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni applicate, da riverificare insieme alla fase 3 |
 | Fase 3: PCB | pcb-engineer | `hardware/` | sbrogliato, DRC 0 errori, export fatti; da finire: README, serigrafia SW1 (non azzera i contatori: ripristina la configurazione), poi verificatore |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (21 pezzi); in corso rifiniture (centraggio AS5600, quote nel codice, tempi di check), poi verificatore |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | completo, `check.py` verde (77 test native); verifica indipendente in corso |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | verificatore FAIL su `ab2ab52`: B1 attesa infinita BME280, B2 DIO0 bloccato alto, B3 pioggia falsata con taratura diversa. Correzioni in corso (D-032, D-033), poi seconda verifica |
 | Fase 4b: CAD base | cad-engineer | `cad/` | parte dopo le rifiniture dei sensori; `hardware/meccanica.yaml` disponibile |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
