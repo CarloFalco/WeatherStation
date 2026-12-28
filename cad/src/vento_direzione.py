@@ -6,7 +6,7 @@ import corpo as K
 
 B, M, V = Q.banderuola, Q.mozzo, Q.viteria
 ASA = Q.densita.asa
-TENONE_X = M.attacco_r + 0.3
+TENONE_X = M.attacco_r + M.tenone_gioco
 ARANCIO, BLU = (230, 120, 40), (60, 110, 180)
 
 
@@ -18,7 +18,7 @@ def coda():
     z0, z1 = K.Z_ATT, K.Z_ATT + M.attacco_h
     s = box(TENONE_X, B.coda_r, -M.attacco_w / 2, M.attacco_w / 2, z0, z1)
     x0 = B.coda_r - B.pinna_l
-    punti = [(x0, z0), (B.coda_r, z0), (B.coda_r, z0 + B.pinna_h), (x0 + B.pinna_l * 0.4, z0 + B.pinna_h)]
+    punti = [(x0, z0), (B.coda_r, z0), (B.coda_r, z0 + B.pinna_h), (x0 + B.pinna_l * B.pinna_attacco, z0 + B.pinna_h)]
     s += prisma_xz(punti, -B.pinna_s / 2, B.pinna_s / 2)      # in asse: nessuno squilibrio laterale
     return s - K.foro_braccio()
 
@@ -38,11 +38,11 @@ def _foro_180():
 def contrappeso(lung, n):
     """Vite M8 con n rondelle larghe e dado sotto il boss del naso."""
     z0, z1 = K.Z_ATT, K.Z_ATT + M.attacco_h
-    v = [vite_z("vite_M8_contrappeso", Q.cuscinetto.d_int, 14.4, 5.3, -lung, 0, z1,
+    v = [vite_z("vite_M8_contrappeso", Q.cuscinetto.d_int, V.m8_testa_d, V.m8_testa_h, -lung, 0, z1,
                 B.vite_contrappeso_l, su=False, gruppo="rotante")]
     h = V.m8_rondella_larga_h
     for i in range(n):
-        v.append(rondella(f"rondella_contrappeso_{i}", Q.cuscinetto.d_int / 2 + 0.2,
+        v.append(rondella(f"rondella_contrappeso_{i}", Q.cuscinetto.d_int / 2 + Q.tolleranze.accoppiamento,
                           V.m8_rondella_larga_d / 2, z0 - (i + 1) * h, h, -lung, 0))
     v.append(dado_m8("dado_contrappeso", z0 - n * h - V.m8_dado_h))
     v[-1].solido = Pos(-lung, 0, 0) * v[-1].solido
@@ -91,6 +91,8 @@ def costruisci():
         Pezzo("collare_labirinto", K.collare_labirinto(), 2, "ASA", (180, 0, 0)),
         Pezzo("coperchio_as5600", cop, 1),
         Pezzo("portamagnete", K.portamagnete(), 1),
+        Pezzo("telaio_modulo", K.telaio_modulo(), 1),
+        Pezzo("dima_centraggio", K.dima_centraggio(), 1, "ASA", (180, 0, 0)),
         Pezzo("distanziale_anelli", K.distanziale_anelli(), 2),
         Pezzo("distanziale_dado", K.distanziale_dado(), 4),
         Pezzo("mozzo_banderuola", mz, 1, "ASA", (180, 0, 0)),

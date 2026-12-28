@@ -8,7 +8,7 @@ R_PALO = PALO_D / 2
 SELLA_X = R_PALO + B.sella_margine
 SELLA_Y = R_PALO + B.orecchia_w
 VITE_Y = R_PALO + B.orecchia_w / 2
-VITI_Z = (8, B.sella_h - 8)
+VITI_Z = (B.vite_palo_z, B.sella_h - B.vite_palo_z)
 RI = Q.corpo.d_est / 2 + T.accoppiamento
 RO = RI + B.collare_s
 Z_COLLARE = B.collare_z  # quota (nel corpo sensore) della faccia inferiore del collare
@@ -37,13 +37,15 @@ def braccio():
     s += ring(RI, RO, 0, B.trave_h, L, 0)
     s -= box(SELLA_X, L - RO + 1, -B.canale_w / 2, B.canale_w / 2, -1, B.canale_h)
     zm = B.trave_h / 2
+    g, sp, xv = B.taglio_collare / 2, B.orecchia_collare_s, L + RO + B.vite_collare_x
     for segno in (-1, 1):
-        s += box(L + RI + 1, L + RO + 9, min(segno * 1.5, segno * 9.5), max(segno * 1.5, segno * 9.5), 0, B.trave_h) \
-            - cyl(RI, -1, B.trave_h + 1, L, 0)
-    s -= box(L + RI - 2, L + RO + 10, -1.5, 1.5, -1, B.trave_h + 1)
-    s -= cyl_y(V.m4_foro_passante / 2, -12, 12, x=L + RO + 4.5, z=zm)
-    dado = Rot(90, 0, 0) * hexprism(V.m4_dado_ch + 0.2, -1.8, 1.8)
-    s -= Pos(L + RO + 4.5, 9.5 - 1.7, zm) * dado
+        s += box(L + RI + 1, L + RO + B.orecchia_collare_l, min(segno * g, segno * (g + sp)),
+                 max(segno * g, segno * (g + sp)), 0, B.trave_h) - cyl(RI, -1, B.trave_h + 1, L, 0)
+    s -= box(L + RI - 2, L + RO + B.orecchia_collare_l + 1, -g, g, -1, B.trave_h + 1)
+    s -= cyl_y(V.m4_foro_passante / 2, -(g + sp) - 2.5, g + sp + 2.5, x=xv, z=zm)
+    meta = B.dado_collare_prof + 0.1
+    dado = Rot(90, 0, 0) * hexprism(V.m4_dado_ch + B.dado_collare_gioco, -meta, meta)
+    s -= Pos(xv, g + sp - B.dado_collare_prof, zm) * dado
     return s
 
 
@@ -55,14 +57,17 @@ def voci_braccio():
     i = 0
     for y in (-VITE_Y, VITE_Y):
         for z in VITI_Z:
-            d = Q.viteria.m5_foro_passante - 0.5
-            s = cyl_x(d / 2, -SELLA_X, SELLA_X + 6, y, z) + cyl_x(4.3, -SELLA_X - 5, -SELLA_X, y, z) \
-                + (cyl_x(4.6, SELLA_X, SELLA_X + 5, y, z) - cyl_x(d / 2, SELLA_X - 1, SELLA_X + 7, y, z))
+            d = V.m5_foro_passante - 0.5                     # gambo M5
+            fine = SELLA_X + V.m5_vite_l
+            s = cyl_x(d / 2, -SELLA_X, fine, y, z) \
+                + cyl_x(V.m5_testa_d / 2, -SELLA_X - V.m5_testa_h, -SELLA_X, y, z) \
+                + (cyl_x(V.m5_dado_d / 2, SELLA_X, SELLA_X + V.m5_dado_h, y, z) - cyl_x(d / 2, SELLA_X - 1, fine + 1, y, z))
             v.append(acciaio(f"vite_M5x70_palo_{i}", sposta * s))
             i += 1
-    y_c = 9.5
-    s = cyl_y(V.m4_foro_passante / 2 - 0.25, -y_c, y_c - 1.7, x=B.lunghezza + RO + 4.5, z=B.trave_h / 2) \
-        + cyl_y(3.5, -y_c - 4, -y_c, x=B.lunghezza + RO + 4.5, z=B.trave_h / 2)
+    y_c = B.taglio_collare / 2 + B.orecchia_collare_s
+    xv, zm = B.lunghezza + RO + B.vite_collare_x, B.trave_h / 2
+    s = cyl_y(V.m4_foro_passante / 2 - 0.25, -y_c, y_c - B.dado_collare_prof, x=xv, z=zm) \
+        + cyl_y(V.m4_testa_d / 2, -y_c - V.m4_testa_h, -y_c, x=xv, z=zm)
     v.append(acciaio("vite_M4x20_collare", sposta * s))
     return v
 

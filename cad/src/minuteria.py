@@ -17,8 +17,8 @@ def cuscinetto(nome, z0):
     """608 come due anelli: interno rotante, esterno fisso."""
     c = Q.cuscinetto
     ri, re, z1 = c.d_int / 2, c.d_est / 2, z0 + c.b
-    return [acciaio(nome + "_int", ring(ri, 6.0, z0, z1), "rotante"),
-            acciaio(nome + "_est", ring(re - 2.0, re, z0, z1))]
+    return [acciaio(nome + "_int", ring(ri, c.anello_int_d / 2, z0, z1), "rotante"),
+            acciaio(nome + "_est", ring(re - c.anello_est_s, re, z0, z1))]
 
 
 def dado_m8(nome, z0, gruppo="rotante"):
@@ -28,7 +28,8 @@ def dado_m8(nome, z0, gruppo="rotante"):
 
 def dado_cieco_m8(nome, z0, z_barra, gruppo="rotante"):
     af, h = Q.viteria.m8_dado_ch, Q.viteria.m8_cieco_h
-    s = hexprism(af, z0, z0 + 6.5) + cyl(af / 2, z0 + 6.5, z0 + h)
+    e = Q.viteria.m8_cieco_esagono_h
+    s = hexprism(af, z0, z0 + e) + cyl(af / 2, z0 + e, z0 + h)
     s -= cyl(Q.cuscinetto.d_int / 2, z0 - 1, z_barra)
     return acciaio(nome, s, gruppo)
 

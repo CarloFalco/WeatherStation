@@ -12,8 +12,8 @@ ROSSO = (210, 70, 60)
 
 
 def _sede_magnete():
-    r = Q.magnete_reed.d / 2 + 0.15
-    semi = Q.magnete_reed.l / 2 + 0.1
+    r = Q.magnete_reed.d / 2 + Q.magnete_reed.sede_gioco_r
+    semi = Q.magnete_reed.l / 2 + Q.magnete_reed.sede_gioco_l
     x, zc = Q.corpo.reed_raggio, K.Z_MOZZO + r - 0.1
     return cyl_y(r, -semi, semi, x=x, z=zc) + box(x - r, x + r, -semi, semi, K.Z_MOZZO - 1, zc)
 
@@ -43,11 +43,11 @@ def braccio_coppa():
     z0, z1 = K.Z_ATT, K.Z_ATT + M.attacco_h
     zc = (z0 + z1) / 2
     # centro 0,3 mm dietro il piano del bordo: i poli della sfera (degeneri in STL) restano tagliati
-    centro = Pos(R, -w - 0.3, zc)
+    centro = Pos(R, -w - A.coppa_arretro, zc)
     coppa = (centro * Sphere(r)) - (centro * Sphere(r - t))
     coppa &= box(R - r - 1, R + r + 1, -w, r, zc - r - 1, zc + r + 1)
-    x_fine = R - r + 3.0
-    s = box(M.attacco_r + 0.3, x_fine, -w, w, z0, z1) + coppa
+    x_fine = R - r + A.braccio_innesto
+    s = box(M.attacco_r + M.tenone_gioco, x_fine, -w, w, z0, z1) + coppa
     s -= centro * Sphere(r - t)
     return s - K.foro_braccio()
 
@@ -63,7 +63,7 @@ def reed_voce():
 def _fori_fermareed():
     d, l = reed_dim()
     rr, semi = Q.corpo.reed_raggio, l / 2 + Q.reed.reofori
-    return [(rr - Q.corpo.reed_vite_dx, s * (semi + 2.5)) for s in (-1, 1)]
+    return [(rr - Q.corpo.reed_vite_dx, s * (semi + Q.reed.vite_oltre)) for s in (-1, 1)]
 
 
 def fermareed():
@@ -72,26 +72,29 @@ def fermareed():
     half = d / 2 + Q.reed.gioco
     rr, semi = Q.corpo.reed_raggio, l / 2 + Q.reed.reofori
     z1 = K.HT - Q.corpo.ponte_h - 2 * half
-    z0 = z1 - 2.0
-    s = box(rr - half - 2, rr + half + 2, -(semi + 2.5), semi + 2.5, z0, z1)
+    R = Q.reed
+    z0 = z1 - R.fermo_s
+    s = box(rr - half - R.fermo_bordo, rr + half + R.fermo_bordo, -(semi + R.vite_oltre), semi + R.vite_oltre, z0, z1)
     for x, y in _fori_fermareed():
-        s += cyl(Q.viteria.m25_foro_passante / 2 + 2.05, z0, z1, x, y)
+        s += cyl(Q.viteria.m25_foro_passante / 2 + R.fermo_borchia_parete, z0, z1, x, y)
     for x, y in _fori_fermareed():
         s -= cyl(Q.viteria.m25_foro_passante / 2, z0 - 1, z1 + 1, x, y)
     for seg in (-1, 1):
-        s -= box(rr - 1, rr + 1, min(seg * (l / 2), seg * (semi - 1.2)), max(seg * (l / 2), seg * (semi - 1.2)), z0 - 1, z1 + 1)
+        fine = semi - R.asola_fine
+        s -= box(rr - R.asola_w / 2, rr + R.asola_w / 2, min(seg * (l / 2), seg * fine), max(seg * (l / 2), seg * fine), z0 - 1, z1 + 1)
     s &= cyl(K.R_INT - 0.1, z0 - 1, z1 + 1)
     return Rot(0, 0, Q.corpo.reed_angolo) * s
 
 
 def viti_fermareed():
     d, l = reed_dim()
-    z0 = K.HT - Q.corpo.ponte_h - 2 * (d / 2 + Q.reed.gioco) - 2.0
+    z0 = K.HT - Q.corpo.ponte_h - 2 * (d / 2 + Q.reed.gioco) - Q.reed.fermo_s
     out = []
     for i, (x, y) in enumerate(_fori_fermareed()):
         a = math.radians(Q.corpo.reed_angolo)
         xx, yy = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
-        out.append(vite_z(f"vite_M2.5x5_reed_{i}", Q.viteria.m25_foro_pilota, 4.5, 1.7, xx, yy, z0, 5))
+        out.append(vite_z(f"vite_M2.5x5_reed_{i}", Q.viteria.m25_foro_pilota, Q.viteria.m25_testa_d, Q.viteria.m25_testa_h, xx, yy,
+                          z0, Q.viteria.m25_vite_reed_l))
     return out
 
 

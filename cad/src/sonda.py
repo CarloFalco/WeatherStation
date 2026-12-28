@@ -19,13 +19,16 @@ def cappuccio():
     s = box(-EX, EX, -EY, EY, 0, H)
     # smussi in cima per far scorrere l'acqua
     from build123d import Axis, chamfer
-    s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), 2.0)
+    s = chamfer(s.faces().sort_by(Axis.Z)[-1].edges(), S.smusso)
     s -= box(-CAV_X / 2, CAV_X / 2, -CAV_Y / 2, CAV_Y / 2, -1, CAV_Z)
     s -= cyl(S.pg7_foro / 2, CAV_Z - 1, H + 1)
     z = S.linea_max
-    s -= box(-EX - 1, EX + 1, -EY - 1, EY + 1, z, z + 1.2) - box(-EX + 0.6, EX - 0.6, -EY + 0.6, EY - 0.6, z - 1, z + 3)
+    d = S.incisione
+    s -= box(-EX - 1, EX + 1, -EY - 1, EY + 1, z, z + S.linea_h) - \
+        box(-EX + d, EX - d, -EY + d, EY - d, z - 1, z + 3)
     # freccia sopra la linea: indica verso il terreno ("non interrare oltre")
-    s -= prisma_xz([(-5, z + 9), (5, z + 9), (0, z + 3)], -EY - 1, -EY + 0.6)
+    w, (zb, za) = S.freccia_w / 2, S.freccia_z
+    s -= prisma_xz([(-w, z + za), (w, z + za), (0, z + zb)], -EY - 1, -EY + d)
     return s
 
 
@@ -39,15 +42,16 @@ def mezzo_tappo(lato=1):
 def sonda_dummy():
     z0 = Z_PCB_TOP - MOD["l"]
     pcb = box(-MOD["p"] / 2, MOD["p"] / 2, -S.pcb_s / 2, S.pcb_s / 2, z0, Z_PCB_TOP)
-    comp = box(-MOD["p"] / 2 + 2, MOD["p"] / 2 - 2, S.pcb_s / 2, S.pcb_s / 2 + MOD["h"] - S.pcb_s,
-               S.tappo_h + 1, Z_PCB_TOP)
-    jst = box(-5, 5, -3, 3, Z_PCB_TOP, Z_PCB_TOP + 10)
+    mg = S.comp_margine
+    comp = box(-MOD["p"] / 2 + mg, MOD["p"] / 2 - mg, S.pcb_s / 2, S.pcb_s / 2 + MOD["h"] - S.pcb_s,
+               S.tappo_h + S.comp_sopra_tappo, Z_PCB_TOP)
+    jst = box(-S.jst_l / 2, S.jst_l / 2, -S.jst_p / 2, S.jst_p / 2, Z_PCB_TOP, Z_PCB_TOP + S.jst_h)
     return pcb + comp + jst
 
 
 def pressacavo_dummy():
-    s = hexprism(S.pg7_d - 3, H, H + 8) + cyl(S.pg7_foro / 2 - 0.01, CAV_Z, H)
-    s -= cyl(3.0, CAV_Z - 1, H + 20)
+    s = hexprism(S.pg7_d - S.pg7_esagono_gioco, H, H + S.pg7_h) + cyl(S.pg7_foro / 2 - 0.01, CAV_Z, H)
+    s -= cyl(S.cavo_d / 2, CAV_Z - 1, H + 20)
     return s
 
 
@@ -58,7 +62,7 @@ def costruisci():
             Voce("mezzo_tappo_a", t, (240, 170, 60), ASA, stampato=True),
             Voce("mezzo_tappo_b", mezzo_tappo(-1), (240, 170, 60), ASA, stampato=True),
             Voce("pressacavo_PG7", pressacavo_dummy(), OTTONE, 1.4),
-            Voce("cavo", cyl(3.0, Z_PCB_TOP + 10, H + 25), (30, 30, 30), 1.5)]
+            Voce("cavo", cyl(S.cavo_d / 2, Z_PCB_TOP + S.jst_h, H + 25), (30, 30, 30), 1.5)]
     pezzi = [Pezzo("sonda_cappuccio", c, 1, "ASA", (180, 0, 0)), Pezzo("sonda_mezzo_tappo", t, 2, "PETG")]
     info = {"parte_sensibile_libera_mm": round(MOD["l"] - Z_PCB_TOP, 1), "altezza_mm": H}
     return pezzi, Assieme("sonda_terreno", voci), info

@@ -4,7 +4,7 @@ Parti stampabili (build123d). Vedi `docs/spec/05-cad.md`. Istruzioni di stampa e
 
 ```
 .venv\Scripts\python.exe -m pip install -r cad\requirements.txt
-.venv\Scripts\python.exe cad\check.py              # controlli + STEP/STL/3MF + render (circa 15 minuti, quasi tutto rotazione e render)
+.venv\Scripts\python.exe cad\check.py              # controlli + STEP/STL/3MF + render (4-8 minuti; `CAD_JOBS=n` fissa i processi, default 2)
 .venv\Scripts\python.exe cad\check.py --no-render
 ```
 
@@ -18,6 +18,7 @@ Exit code diverso da 0 se un controllo fallisce. Uscite in `cad/out/` (non versi
 | `src/vento_direzione.py`, `anemometro.py`, `schermo.py`, `sonda.py`, `braccio.py` | parti C, D, E, F e braccio a palo |
 | `src/registro.py` | elenco dei gruppi: la base stazione (A) si aggiunge qui e in `viste.py` |
 | `src/render.py`, `viste.py` | render PNG |
+| `src/paralleli.py` | rotazioni e render in più processi |
 | `check.py` | solidi, mesh, volume di stampa, pareti, interferenze, rotazione, bilanciamento, schermatura, montaggio |
 
 Il modello è solo geometrico: resistenza, tenuta reale all'acqua, comportamento aerodinamico e campo del reed non sono simulati.

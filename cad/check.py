@@ -21,13 +21,14 @@ import params
 from params import Q
 import registro
 import viste
+from paralleli import bb_vicini, esecutore, processi, render_uno, rotazione_angolo
 from util import box, cyl
 
 OUT = CAD / "out"
 errori = []
 TOL_VOL = 0.5          # mm3: sotto è rumore numerico
 # pezzi interni (non pareti esterne): escluse dal controllo spessore
-PEZZI_INTERNI = {"distanziale_anelli", "distanziale_dado", "portamagnete", "collare_labirinto"}
+PEZZI_INTERNI = {"dima_centraggio", "distanziale_anelli", "distanziale_dado", "portamagnete", "collare_labirinto"}
 
 
 def esito(ok, testo):
@@ -41,12 +42,6 @@ def vol_comune(a, b):
     if r is None:
         return 0.0
     return sum(s.volume for s in r.solids())
-
-
-def bb_vicini(a, b, margine=0.0):
-    x, y = a.bounding_box(), b.bounding_box()
-    return all(getattr(x.min, k) - margine <= getattr(y.max, k) and getattr(y.min, k) - margine <= getattr(x.max, k)
-               for k in "XYZ")
 
 
 def esporta(pezzi, assiemi):
@@ -130,46 +125,15 @@ def controlla_interferenze(assiemi):
             print("         " + t)
 
 
-def corona(solido):
-    """(r_min, r_max, z_min, z_max) rispetto all'asse Z: non cambia ruotando il solido."""
-    v, t = solido.tessellate(0.1, 0.3)
-    p = np.array([(q.X, q.Y, q.Z) for q in v])
-    centri = p[np.array(t)].mean(axis=1)
-    r = np.hypot(*np.vstack([p, centri])[:, :2].T)
-    if solido.distance_to(cyl(0.01, p[:, 2].min(), p[:, 2].max())) < 0.01:
-        rmin = 0.0
-    else:
-        rmin = float(r.min())
-    return rmin, float(r.max()), float(p[:, 2].min()), float(p[:, 2].max())
-
-
-def controlla_rotazione(assiemi, passo=10):
+def controlla_rotazione(assiemi, pool, passo=10):
     gioco = Q.tolleranze.gioco_mobile
-    margine = gioco + 1.5
     print(f"\n[rotazione] distanza parti rotanti - fisse >= {gioco} mm, ogni {passo} gradi")
-    for n, a in assiemi.items():
-        if not a.rotazione_completa:
-            continue
-        fissi = [(f, corona(f.solido)) for f in a.gruppo("fisso")]
-        minimo, dove, calcoli = 1e9, "", 0
-        for r in a.gruppo("rotante"):
-            c = corona(r.solido)
-            # coppie che possono avvicinarsi a meno di `margine` durante la rotazione
-            vicini = [f for f, d in fissi if c[0] <= d[1] + margine and d[0] <= c[1] + margine
-                      and c[2] <= d[3] + margine and d[2] <= c[3] + margine]
-            if not vicini:
-                continue
-            tondo = c[1] - c[0] < 15 and r.nome.startswith(
-                ("barra", "distanziale", "rondella_EPDM", "cusc", "portamagnete", "magnete_as"))
-            for ang in ([0] if tondo else range(0, 360, passo)):
-                s = Rot(0, 0, ang) * r.solido
-                for f in vicini:
-                    if not bb_vicini(s, f.solido, margine):
-                        continue
-                    d = s.distance_to(f.solido)
-                    calcoli += 1
-                    if d < minimo:
-                        minimo, dove = d, f"{r.nome} / {f.nome} a {ang} gradi"
+    nomi = [n for n, a in assiemi.items() if a.rotazione_completa]
+    esiti = list(pool.map(rotazione_angolo, [(n, ang) for n in nomi for ang in range(0, 360, passo)]))
+    for n in nomi:
+        suoi = [e for e in esiti if e[0] == n]
+        _, minimo, _, dove, _ = min(suoi, key=lambda e: (e[1], e[2]))
+        calcoli = sum(e[4] for e in suoi)
         esito(minimo >= gioco - 0.01, f"{n:18s} distanza minima={minimo:.2f} mm ({dove}), {calcoli} distanze calcolate")
 
 
@@ -278,9 +242,6 @@ def controlla_montaggio(assiemi):
         alto = a.voce("chip_as5600").solido.bounding_box().max.Z - a.voce("modulo_as5600").solido.bounding_box().min.Z
         h = params.P["moduli_mm"]["as5600"]["h"]
         esito(alto <= h, f"PCB + chip AS5600 = {alto:.2f} mm entro moduli_mm.as5600.h = {h}")
-        peggiore = Q.tolleranze.accoppiamento + (Q.tolleranze.accoppiamento + 0.05)
-        print(f"  nota disassamento nel caso peggiore dei giochi (centraggio + tasca) = {peggiore:.2f} mm "
-              f"> {g.disassamento_max}: centrare il modulo prima di stringere le viti")
     if "anemometro" in assiemi:
         a = assiemi["anemometro"]
         c, reed = a.voce("corpo").solido, a.voce("reed").solido
@@ -318,25 +279,121 @@ def controlla_montaggio(assiemi):
         esito(bb.min.Z < -30, f"parte sensibile fuori dal cappuccio = {-bb.min.Z:.0f} mm")
 
 
+def gioco_laterale(mobile, fisso, asse):
+    """Spostamento lungo l'asse (nei due versi) che il solido può fare prima di toccare l'altro."""
+    giochi = []
+    for verso in (-1, 1):
+        lo, hi = 0.0, 2.0
+        for _ in range(12):
+            meta = (lo + hi) / 2
+            d = [verso * meta if k == asse else 0 for k in range(2)]
+            lo, hi = (lo, meta) if vol_comune(Pos(d[0], d[1], 0) * mobile, fisso) > 1e-4 else (meta, hi)
+        giochi.append(lo)
+    return min(giochi)
+
+
+def controlla_centraggio(assiemi):
+    if "direzione_vento" not in assiemi:
+        return
+    print("\n[centraggio] AS5600 sull'asse dell'albero, con dima infilata nei cuscinetti")
+    import corpo as K
+    a = assiemi["direzione_vento"]
+    dima = K.dima_centraggio()
+    coperchio, telaio, modulo, chip = (a.voce(n).solido for n in
+                                       ("coperchio_as5600", "telaio_modulo", "modulo_as5600", "chip_as5600"))
+    anelli = [a.voce(f"cusc_{q}_int").solido for q in ("alto", "basso")]
+    fissi = [a.voce(n).solido for n in ("corpo", "collare_labirinto", "cusc_alto_est", "cusc_basso_est")]
+    ostacoli = fissi + anelli + [coperchio, telaio, chip, modulo]
+    perc = [Pos(0, 0, dz) * dima for dz in range(0, 81, 5)]
+    v = max(sum(vol_comune(p, o) for o in ostacoli if bb_vicini(p, o)) for p in perc)
+    esito(v <= TOL_VOL, f"dima infilata dall'alto fino al chip: ostruzione massima={v:.1f} mm3")
+
+    # gioco radiale peggiore, termine per termine, riportato al piano del chip.
+    # Il chip sta sotto il cuscinetto basso: giochi in versi opposti nei due cuscinetti si amplificano
+    # del fattore 1 + 2*L/s (s = interasse, L = cuscinetto basso - chip), misurati sull'assieme.
+    centro = lambda nome: a.voce(nome).solido.bounding_box().center().Z
+    s = centro("cusc_alto_int") - centro("cusc_basso_int")
+    L = centro("cusc_basso_int") - chip.bounding_box().max.Z
+    leva = 1 + 2 * L / s
+    sede = math.hypot(*(gioco_laterale(chip, dima, k) for k in (0, 1)))
+    interno = Q.cuscinetto.gioco_radiale
+    perno = min(dima.distance_to(x) for x in anelli) + interno
+    barra = (Q.cuscinetto.d_int - Q.dima.barra_d_min) / 2 + interno
+    termini = {"sede sul chip": sede, "dima nei cuscinetti": perno * leva, "albero nei cuscinetti": barra * leva,
+               "rimontaggio coperchio": Q.corpo.centraggio_residuo}
+    somma = sum(termini.values())
+    rss = math.sqrt(sum(x * x for x in termini.values()))
+    dettaglio = ", ".join(f"{k} {x:.3f}" for k, x in termini.items())
+    esito(somma <= Q.magnete_as5600.disassamento_max,
+          f"disassamento residuo, somma dei casi peggiori={somma:.3f} mm (quadratico {rss:.3f}) "
+          f"limite {Q.magnete_as5600.disassamento_max}")
+    print(f"       interasse={s:.1f} L={L:.1f} leva={leva:.2f}; {dettaglio}")
+
+    # corsa di regolazione: deve coprire l'errore di posizione del chip
+    richiesta = Q.chip_as5600.offset_tol
+    ostr = 0.0
+    for dx in (-richiesta, 0, richiesta):
+        for dy in (-richiesta, 0, richiesta):
+            m = Pos(dx, dy, 0) * modulo
+            ostr = max(ostr, vol_comune(m, coperchio) + vol_comune(m, telaio))
+    corsa = min(gioco_laterale(modulo, coperchio, k) for k in (0, 1))
+    esito(ostr <= TOL_VOL and corsa >= richiesta,
+          f"modulo regolabile di +/-{richiesta} mm in x e y: corsa libera={corsa:.2f} mm ostruzione={ostr:.1f} mm3")
+    # il telaio appoggia sul PCB su tutti i lati anche a fine corsa
+    appoggio = []
+    for dx, dy in ((-corsa, 0), (corsa, 0), (0, -corsa), (0, corsa)):
+        su = Pos(dx, dy, 0.05) * modulo
+        r = su & telaio
+        parti = r.solids() if r is not None else []
+        area = sum(s.volume for s in parti) / 0.05
+        bb = [s.bounding_box() for s in parti]
+        lati = bb and min(b.min.X for b in bb) < -5 and max(b.max.X for b in bb) > 5 \
+            and min(b.min.Y for b in bb) < -5 and max(b.max.Y for b in bb) > 5
+        appoggio.append((area, bool(lati)))
+    esito(all(x > 20 and l for x, l in appoggio),
+          f"telaio appoggiato sul PCB a fine corsa: area minima={min(x for x, _ in appoggio):.0f} mm2")
+    for x, y in K.viti_modulo_xy():
+        libero(f"cacciavite dal fondo, vite del telaio x={x:+.1f}",
+               cyl(Q.viteria.m25_testa_d / 2, -40, -Q.corpo.fondo_h - 0.01, x, y), [coperchio])
+
+
+def controlla_costole(assiemi):
+    print("\n[costole] interferenza voluta fra coperchio e corpo (centraggio ripetibile)")
+    for n, nome in (("direzione_vento", "coperchio_as5600"), ("anemometro", "coperchio_cieco")):
+        if n in assiemi:
+            v = vol_comune(assiemi[n].voce("corpo").solido, assiemi[n].voce(nome).solido)
+            esito(0.05 < v <= TOL_VOL, f"{nome:20s} volume di interferenza={v:.2f} mm3")
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True, encoding="utf-8", errors="replace")
-    t0 = time.time()
+    inizio = t0 = time.time()
     pezzi, assiemi, info = registro.costruisci_tutto()
     print("Gruppi:", ", ".join(assiemi))
     for n, i in info.items():
         print(f"  {n}: {i}")
     mesh = esporta(pezzi, assiemi)
     print(f"  (costruzione ed esportazione: {time.time() - t0:.0f} s)")
+    pool = esecutore()
+    print(f"  processi per rotazioni e render: {processi()}")
     for passo, argomenti in ((controlla_pezzi, (pezzi, mesh)), (controlla_pareti, (pezzi, mesh)),
-                             (controlla_interferenze, (assiemi,)), (controlla_rotazione, (assiemi,)),
+                             (controlla_interferenze, (assiemi,)), (controlla_rotazione, (assiemi, pool)),
                              (controlla_bilanciamento, (assiemi,)), (controlla_acqua, (assiemi,)),
-                             (controlla_montaggio, (assiemi,))):
+                             (controlla_montaggio, (assiemi,)),
+                             (controlla_centraggio, (assiemi,)), (controlla_costole, (assiemi,))):
         t0 = time.time()
         passo(*argomenti)
         print(f"  ({time.time() - t0:.0f} s)")
     if "--no-render" not in sys.argv:
-        fatti = viste.tutte(assiemi, pezzi, OUT / "render")
-        print(f"\n[render] {len(fatti)} PNG in {OUT / 'render'}")
+        t0 = time.time()
+        cartella = OUT / "render"
+        cartella.mkdir(parents=True, exist_ok=True)
+        compiti = [(v[0], cartella) for v in viste.elenco(assiemi, pezzi)]
+        fatti = list(pool.map(render_uno, compiti))
+        print(f"\n[render] {len(fatti)} PNG in {cartella}")
+        print(f"  ({time.time() - t0:.0f} s)")
+    pool.shutdown()
+    print(f"  (tempo totale: {time.time() - inizio:.0f} s)")
     print(f"\nQuote da confermare: {len(params.da_confermare())} (cad/quote_cad.yaml e config/parametri.yaml)")
     for nome, valore, fonte in params.da_confermare():
         print(f"  {nome} = {valore}  [{fonte}]")
