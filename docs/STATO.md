@@ -25,7 +25,7 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | kicad-cli 10.0 | `C:\Users\cecyb\AppData\Local\Programs\KiCad\10.0\bin\kicad-cli.exe` |
 | Java | Temurin 25 nel PATH |
 | Freerouting | `C:\tools\freerouting.jar` |
-| gh 2.108 | nel PATH di sistema, NON autenticato |
+| gh 2.108 | `C:\Program Files\GitHub CLI\gh.exe` (non nel PATH della sessione), NON autenticato |
 
 ## Parametri `da_confermare` in uso con valore di default
 gateway.board, batteria, pannello, caricatore, lora, pluviometro.mm_per_impulso, anemometro.mps_per_hz, moduli_mm.*, palo, stampante.
