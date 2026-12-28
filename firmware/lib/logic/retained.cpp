@@ -9,7 +9,8 @@ static_assert(std::is_trivially_copyable<RetainedData>::value, "RetainedData is 
 
 namespace {
 /// Changes when the layout changes, so an old block is discarded after a firmware update.
-constexpr uint32_t kMagic = 0x57530400u ^ static_cast<uint32_t>(sizeof(RetainedData));
+constexpr uint32_t kMagic =
+    0x57530000u ^ (kRetainedVersion << 16) ^ static_cast<uint32_t>(sizeof(RetainedData));
 }  // namespace
 
 uint32_t crc32(const void *data, size_t len) {

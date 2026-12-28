@@ -17,7 +17,7 @@ Limits, which only a measurement on the hardware can cover:
 - the precompiled ESP-IDF libraries link and initialise the radio coexistence arbiter (coex_*) by
   themselves; it is only bookkeeping and does not power any radio.
 
-Usage: python tools/check_no_radio.py [--sources-only]
+Usage: python tools/check_no_radio.py
 Exit code 1 if anything is found or if a requested ELF is missing.
 """
 from __future__ import annotations
@@ -37,8 +37,8 @@ SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".h", ".hpp", ".ino", ".s"}
 SOURCE_PATTERNS = [
     (r"#\s*include\s*[<\"][^>\"]*(wifi|esp_now|bluetooth|bluedroid|nimble|\bble|esp_bt|esp_gatt|esp_gap|"
      r"ieee802154|zigbee|openthread|\bota\b|esp_ota|https_ota|httpupdate|update\.h|network\.h|esp_netif|"
-     r"webserver|espmdns)", "include"),
-    (r"\bWiFi\w*\s*[.(]|\besp_wifi_\w+|\besp_now_\w+|\besp_netif_\w+", "WiFi API"),
+     r"webserver|espmdns|esp_phy|esp_coex|httpclient|networkclient)", "include"),
+    (r"\bWiFi\w*\s*[.(]|\besp_wifi_\w+|\besp_now_\w+|\besp_netif_\w+|\besp_phy_\w+|\bHTTPClient\b", "WiFi API"),
     (r"\bBLE\w+\s*[:(]|\bBluetooth\w*|\besp_ble\w*|\besp_bt_\w+|\bnimble_\w+|\bbtStart\b", "Bluetooth API"),
     (r"\bZigbee\w*|\besp_zb_\w+|\besp_ieee802154_\w+|\botInstance\w*", "802.15.4 API"),
     (r"\bArduinoOTA\b|\besp_ota_\w+|\besp_https_ota\w*|\bUpdate\s*\.|\bHTTPUpdate\b", "OTA API"),
@@ -48,7 +48,7 @@ SOURCE_PATTERNS = [
 SYMBOL_PATTERNS = [
     (r"^(esp_wifi_(init|start|connect|set_mode)\w*|wifi_(init|start)\w*|ieee80211_\w+|esp_now_init|"
      r"esp_supplicant_init|_ZN\w*WiFi\w*|WiFi)$", "WiFi"),
-    (r"^(esp_netif_init|esp_netif_new|tcpip_init|lwip_socket|esp_phy_enable|register_chipv7_phy)$", "network/PHY"),
+    (r"^(esp_netif_init|esp_netif_new|tcpip_init|lwip_socket|esp_phy_\w+|register_chipv7_phy|_ZN\w*(HTTPClient|NetworkClient)\w*)$", "network/PHY"),
     (r"^(esp_bt_controller_(init|enable)|esp_bluedroid_(init|enable)|esp_ble_\w+|nimble_port_init|ble_hs_\w+|"
      r"r_ble_\w+|btStart|_ZN\w*(BLE|Bluetooth)\w+)$", "Bluetooth"),
     (r"^(esp_ieee802154_\w+|ieee802154_\w+|esp_zb_\w+|zb_\w+|otInstance\w*|esp_openthread_\w+)$", "802.15.4"),
@@ -119,10 +119,9 @@ def check_elf(env: str, nm: str) -> list[str]:
 
 def main() -> int:
     found = check_sources() + check_partitions()
-    if "--sources-only" not in sys.argv:
-        nm = find_nm()
-        for env in STATION_ENVS:
-            found += check_elf(env, nm)
+    nm = find_nm()
+    for env in STATION_ENVS:
+        found += check_elf(env, nm)
     for f in found:
         print("  [FAIL] " + f)
     print("SYS-05: %s" % ("OK" if not found else "FAILED (%d findings)" % len(found)))

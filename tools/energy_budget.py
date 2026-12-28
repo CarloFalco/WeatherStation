@@ -53,6 +53,8 @@ class Scenario:
     wind_hz: float               # anemometer pulses per second during the sampling window
     anemo_stuck: bool = False    # anemometer at rest on the magnet during the wind window
     self_discharge_pct_month: float = 0.0
+    fault_resets_day: float = 0.0  # watchdog resets caused by a phase that hangs (D-033)
+    radio_skipped: bool = False    # the faulty phase is the radio: no transmission
     sensors_off_during_wind: bool = False
     cpu_active_during_radio: bool = False
     phases: dict = field(default_factory=dict)   # name -> mAs
@@ -106,6 +108,9 @@ def compute(sc: Scenario, d: dict, params: dict) -> dict:
     ph["finestra ACK (%d x %.0f ms)" % (n_rx, t_rx * 1000)] = n_rx * (i_wait + I["sx1276_rx"]) * t_rx
     if sc.n_tx > 1:
         ph["pausa prima del ritentativo"] = (sc.n_tx - 1) * (i_wait + I["sx1276_standby"]) * T["pausa_ritentativo"]
+    if sc.radio_skipped:
+        for name in [n for n in ph if n.startswith(("init radio", "TX", "finestra ACK"))]:
+            ph[name] = 0.0
     cycle_mas = sum(ph.values())
 
     # The worst case uses the "peggiore" value of the items that have one.
@@ -122,7 +127,11 @@ def compute(sc: Scenario, d: dict, params: dict) -> dict:
     rain_mah = rain_mas / 3600.0
     rest_mah = i_rest_tot_ma * 24.0           # conservative: not deducted for active time
     self_mah = params["batteria"]["capacita_mah"] * sc.self_discharge_pct_month / 100.0 / DAYS_PER_MONTH
-    total_mah = cycles_mah + rain_mah + rest_mah + self_mah
+    # A hang keeps the CPU active, and at worst sensors or receiver on, until the watchdog fires.
+    fault_mas = (I["esp_cpu_attiva"] + max(i_sens, I["sx1276_rx"])) * (
+        T["scadenza_ciclo"] + T["watchdog_dopo_scadenza"])
+    fault_mah = sc.fault_resets_day * fault_mas / 3600.0
+    total_mah = cycles_mah + rain_mah + rest_mah + self_mah + fault_mah
     cap = params["batteria"]["capacita_mah"] * d["limiti_spec01"]["capacita_utile_frazione"]["v"]
     days = cap / total_mah
     airtime_h = (3600.0 / interval) * sc.n_tx * toa_tx
@@ -166,9 +175,9 @@ def limit_checks(nom: dict, d: dict) -> list[tuple[str, float, float, bool]]:
     return checks
 
 
-def nominal_scenario(d: dict, name: str = "NOMINALE", **changes) -> Scenario:
+def nominal_scenario(d: dict, name: str = "NOMINALE", ack_full_windows: bool = False, **changes) -> Scenario:
     """The case the limits apply to, optionally with some assumptions changed."""
-    return Scenario(name, len(d["payload_esempio"]), 1, False, False,
+    return Scenario(name, len(d["payload_esempio"]), 1, ack_full_windows, False,
                     d["pioggia_impulsi_giorno"]["nominale"]["v"], d["risvegli_vento_hz"]["nominale"]["v"], **changes)
 
 
@@ -192,6 +201,14 @@ def main() -> int:
                                            self_discharge_pct_month=cell, anemo_stuck=True)),
         ("cella+protez.", nominal_scenario(d, "NOMINALE + autoscarica cella e protezione %.0f %%/mese" % pack,
                                            self_discharge_pct_month=pack)),
+        ("base spenta", nominal_scenario(d, "NOMINALE con base spenta a lungo (una trasmissione, finestra ACK intera)",
+                                         ack_full_windows=True)),
+        ("base sp.+cella", nominal_scenario(d, "NOMINALE con base spenta + autoscarica cella", ack_full_windows=True,
+                                            self_discharge_pct_month=cell)),
+        ("fase guasta", nominal_scenario(d, "Radio che si blocca, saltata e ritentata una volta al giorno",
+                                         radio_skipped=True, fault_resets_day=d["guasti"]["reset_al_giorno"]["v"])),
+        ("fase g. sens.", nominal_scenario(d, "Sensore che si blocca, saltato e ritentato una volta al giorno",
+                                           fault_resets_day=d["guasti"]["reset_al_giorno"]["v"])),
         ("v. vento", nominal_scenario(d, "VARIANTE informativa: 3V3_SW spento durante i 3 s di vento",
                                       sensors_off_during_wind=True)),
         ("v. CPU", nominal_scenario(d, "VARIANTE informativa: CPU attiva (polling) durante TX/RX",

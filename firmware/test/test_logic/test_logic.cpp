@@ -3,6 +3,7 @@
 #include <unity.h>
 
 #include "battery.h"
+#include "bme280_math.h"
 #include "debounce.h"
 #include "rain.h"
 #include "soil.h"
@@ -155,6 +156,74 @@ void test_battery_current() {
     TEST_ASSERT_EQUAL_FLOAT(99.0f, i);
 }
 
+/// Trimming words of the worked example published by Bosch (BMP280 datasheet, 3.12) plus typical
+/// humidity words. Expected values: datasheet 8.1 formulas (double precision) evaluated in Python.
+static logic::Bme280Calib boschExample() {
+    return {27504, 26435, -1000, 36477, -10685, 3024, 2855, 140, -7, 15500, -14600, 6000, 75, 355, 0, 340, 0, 30};
+}
+
+static logic::Bme280Values bme(uint32_t t, uint32_t p, uint32_t h) {
+    const uint8_t d[8] = {uint8_t(p >> 12), uint8_t(p >> 4), uint8_t(p << 4), uint8_t(t >> 12),
+                          uint8_t(t >> 4),  uint8_t(t << 4), uint8_t(h >> 8), uint8_t(h)};
+    return logic::compensateBme280(boschExample(), d);
+}
+
+void test_bme280_reference_values() {
+    struct {
+        uint32_t t, p, h;
+        float deg, hpa, rh;
+    } const refs[] = {
+        {519888, 415148, 30000, 25.0825f, 1006.5326f, 45.3667f},  // Bosch: 25.08 degC, 100653 Pa
+        {415000, 350000, 25000, -7.9056f, 1062.8922f, 16.5910f},
+        {620000, 500000, 38000, 56.3351f, 901.3187f, 94.9662f},
+        {330000, 300000, 28000, -34.8222f, 1096.4493f, 29.8185f},
+    };
+    for (const auto &r : refs) {
+        const logic::Bme280Values v = bme(r.t, r.p, r.h);
+        TEST_ASSERT_TRUE(v.t_ok && v.p_ok && v.rh_ok);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, r.deg, v.t);
+        TEST_ASSERT_FLOAT_WITHIN(0.02f, r.hpa, v.p);
+        TEST_ASSERT_FLOAT_WITHIN(0.03f, r.rh, v.rh);
+    }
+}
+
+void test_bme280_invalid_data() {
+    logic::Bme280Values v = bme(0x80000, 415148, 30000);  // temperature not measured
+    TEST_ASSERT_FALSE(v.t_ok || v.p_ok || v.rh_ok);
+    v = bme(0xFFFFF, 0xFFFFF, 0xFFFF);  // bus reading all ones
+    TEST_ASSERT_FALSE(v.t_ok || v.p_ok || v.rh_ok);
+    v = bme(519888, 0x80000, 0x8000);
+    TEST_ASSERT_TRUE(v.t_ok && !v.p_ok && !v.rh_ok);
+}
+
+void test_bme280_calibration_unpacking() {
+    uint8_t a[26] = {0x70, 0x6B, 0x43, 0x67, 0x18, 0xFC, 0x7D, 0x8E, 0x43, 0xD6, 0xD0, 0x0B, 0x27,
+                     0x0B, 0x8C, 0x00, 0xF9, 0xFF, 0x8C, 0x3C, 0xF8, 0xC6, 0x70, 0x17, 0x00, 0x4B};
+    // H4 and H5 share register 0xE5 and are signed 12-bit: 0xE4..0xE6 = 14 3A 03, then F0 25 F0.
+    const uint8_t h1[7] = {0x63, 0x01, 0x00, 0x14, 0x3A, 0x03, 0x1E};
+    logic::Bme280Calib c;
+    TEST_ASSERT_TRUE(logic::parseBme280Calib(a, h1, c));
+    TEST_ASSERT_EQUAL(27504, c.t1);
+    TEST_ASSERT_EQUAL(-1000, c.t3);
+    TEST_ASSERT_EQUAL(36477, c.p1);
+    TEST_ASSERT_EQUAL(-10685, c.p2);
+    TEST_ASSERT_EQUAL(6000, c.p9);
+    TEST_ASSERT_EQUAL(75, c.h1);
+    TEST_ASSERT_EQUAL(355, c.h2);
+    TEST_ASSERT_EQUAL(0x14A, c.h4);
+    TEST_ASSERT_EQUAL(0x033, c.h5);
+    TEST_ASSERT_EQUAL(30, c.h6);
+    const uint8_t h2[7] = {0, 0, 0, 0xF0, 0x25, 0xF0, 0xE2};
+    TEST_ASSERT_TRUE(logic::parseBme280Calib(a, h2, c));
+    TEST_ASSERT_EQUAL(-251, c.h4);
+    TEST_ASSERT_EQUAL(-254, c.h5);
+    TEST_ASSERT_EQUAL(-30, c.h6);
+    const uint8_t blank[26] = {};
+    TEST_ASSERT_FALSE(logic::parseBme280Calib(blank, h1, c));
+    for (uint8_t &x : a) x = 0xFF;
+    TEST_ASSERT_FALSE(logic::parseBme280Calib(a, h1, c));
+}
+
 void test_debounce_counts_once_per_pulse() {
     logic::Debouncer d(logic::kRainLockoutUs);
     d.reset(true, 0);
@@ -256,6 +325,9 @@ int main(int, char **) {
     RUN_TEST(test_battery_low);
     RUN_TEST(test_ina3221_conversion);
     RUN_TEST(test_battery_current);
+    RUN_TEST(test_bme280_reference_values);
+    RUN_TEST(test_bme280_invalid_data);
+    RUN_TEST(test_bme280_calibration_unpacking);
     RUN_TEST(test_debounce_counts_once_per_pulse);
     RUN_TEST(test_debounce_initial_level);
     RUN_TEST(test_debounce_anemometer_speed);

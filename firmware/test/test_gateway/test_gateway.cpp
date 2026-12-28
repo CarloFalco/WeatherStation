@@ -10,6 +10,7 @@
 
 #include "gateway_state.h"
 #include "ha_discovery.h"
+#include "rain.h"
 
 using namespace logic;
 
@@ -107,58 +108,139 @@ void test_state_json() {
 struct FakeStation {
     float k;
     uint32_t pending = 0, seq = 0;
-    uint16_t rc = 0;
+    uint16_t rc = 40000;  ///< Random after a power-on.
 
     explicit FakeStation(float mm_per_pulse) : k(mm_per_pulse) {}
     /// Count pulses, send a frame; `heard`: the gateway got it; `acked`: the station got the ACK.
     void cycle(StationTable &tab, uint32_t &now, uint32_t pulses, bool heard, bool acked, bool with_rc = true) {
         pending += pulses;
         rc = static_cast<uint16_t>(rc + pulses);
-        protocol::Telemetry t = frame("a", ++seq, static_cast<float>(pending) * k);
-        if (with_rc) t.rc.set(rc);
-        char buf[256];  // through the codec: "rain" is rounded to two decimals
+        const RainReport r = makeRainReport(pending, rc, k);
+        protocol::Telemetry t = frame("a", ++seq, r.mm);
+        if (with_rc) {
+            t.rc.set(r.rc);
+            t.rk.set(k);
+        }
+        char buf[256];  // through the codec, with its rounding
         const size_t n = protocol::encodeTelemetry(t, buf, sizeof(buf));
         TEST_ASSERT_EQUAL(0, static_cast<int>(protocol::decodeTelemetry(buf, n, t)));
         if (heard) {
             isNew(tab, t, now);
             isNew(tab, t, now + 900);  // the retry
         }
-        if (heard && acked) pending = 0;
+        if (heard && acked) pending -= r.pulses;
         now += 600000;
     }
-    void powerLoss() {
+    void powerLoss(uint16_t new_rc) {
         pending = seq = 0;
-        rc = 0;
+        rc = new_rc;
     }
 };
 
 static float total(StationTable &tab) {
-    return static_cast<float>(tab.find("a")->rain_total_mm);
+    Station *s = tab.find("a");
+    return s == nullptr ? 0.0f : static_cast<float>(s->rain_total_mm);
 }
 
-void test_rain_both_acks_lost() {
+static uint32_t rnd(uint32_t n) {
+    static uint32_t x = 12345;
+    x = x * 1664525u + 1013904223u;
+    return (x >> 16) % n;
+}
+
+static const float kCalibrations[] = {0.1f, 0.2f, 0.2794f, 0.35f, 0.4743f, 0.5f, 0.7f, 1.0f, 1.5f, 2.0f};
+
+/// B3: 0.2 mm per pulse, 5 pulses in each frame, no ACK ever received: 8 mm, not 36.
+void test_rain_all_acks_lost_other_calibration() {
+    for (const float k : kCalibrations) {
+        StationTable tab;
+        uint32_t now = 1000;
+        FakeStation s(k);
+        for (int i = 0; i < 8; ++i) s.cycle(tab, now, 5, true, false);
+        TEST_ASSERT_FLOAT_WITHIN(0.02f, 40 * k, total(tab));
+    }
+}
+
+/// Every pattern of 4 frames x {0, 1, 2, 5 pulses} x {ACK, ACK lost, frame lost}, no clean start.
+void test_rain_exhaustive_short_sequences() {
+    const uint32_t pulses[] = {0, 1, 2, 5};
+    for (const float k : {0.2f, 1.5f}) {
+        for (int code = 0; code < 12 * 12 * 12 * 12; ++code) {
+            StationTable tab;
+            uint32_t now = 1000, sum = 0, heard = 0;
+            FakeStation s(k);
+            for (int i = 0, x = code; i < 4; ++i, x /= 12) {
+                const int mode = (x % 12) / 4;
+                sum += pulses[x % 4];
+                s.cycle(tab, now, pulses[x % 4], mode != 2, mode == 0);
+                heard = mode != 2 ? sum : heard;
+            }
+            TEST_ASSERT_FLOAT_WITHIN(0.02f, static_cast<float>(heard) * k, total(tab));
+        }
+    }
+}
+
+/// Long random runs; the gateway restarts too (its total then starts from zero).
+void test_rain_random_losses() {
+    for (const float k : kCalibrations) {
+        for (int run = 0; run < 20; ++run) {
+            StationTable tab;
+            uint32_t now = 1000, sum = 0;
+            FakeStation s(k);
+            for (int i = 0; i < 300; ++i) {
+                const uint32_t n = rnd(3) == 0 ? rnd(30) : 0;
+                sum += n;
+                s.cycle(tab, now, n, rnd(5) != 0, rnd(3) != 0);
+            }
+            s.cycle(tab, now, 0, true, true);
+            // Tolerance: float rounding, plus "rain" (two decimals) used for the first frame.
+            TEST_ASSERT_FLOAT_WITHIN(0.02f + 1e-4f * static_cast<float>(sum) * k, static_cast<float>(sum) * k, total(tab));
+        }
+    }
+}
+
+void test_rain_station_restarts() {
+    for (const float k : kCalibrations) {
+        StationTable tab;
+        uint32_t now = 1000, sum = 0;
+        FakeStation s(k);
+        for (int restart = 0; restart < 50; ++restart) {
+            const int frames = 1 + static_cast<int>(rnd(5));
+            for (int i = 0; i < frames; ++i) {
+                const uint32_t n = rnd(8);
+                sum += n;
+                s.cycle(tab, now, n, true, true);
+            }
+            s.powerLoss(static_cast<uint16_t>(rnd(65536)));
+        }
+        TEST_ASSERT_FLOAT_WITHIN(0.3f, static_cast<float>(sum) * k, total(tab));
+    }
+}
+
+/// N8: after a restart the first frames are lost, so seq is not lower than the last one heard.
+void test_rain_station_restarted_with_higher_seq() {
     StationTable tab;
     uint32_t now = 1000;
     FakeStation s(0.4743f);
     s.cycle(tab, now, 0, true, true);
-    s.cycle(tab, now, 3, true, false);
-    s.cycle(tab, now, 0, true, false);  // nothing new
+    s.cycle(tab, now, 1, true, true);
+    s.powerLoss(12345);
+    s.cycle(tab, now, 0, false, false);
+    s.cycle(tab, now, 0, false, false);
+    s.cycle(tab, now, 1, true, true);
+    TEST_ASSERT_EQUAL_UINT32(3, s.seq);
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 2 * 0.4743f, total(tab));
+}
+
+/// With the same rc and a lower seq the restart is recognised as well.
+void test_rain_station_restarted_with_same_rc() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    for (int i = 0; i < 5; ++i) s.cycle(tab, now, 0, true, true);
+    s.powerLoss(static_cast<uint16_t>(s.rc - 3));
+    s.cycle(tab, now, 3, true, true);
     TEST_ASSERT_FLOAT_WITHIN(0.02f, 3 * 0.4743f, total(tab));
-    s.cycle(tab, now, 2, true, false);
-    s.cycle(tab, now, 1, true, true);
-    s.cycle(tab, now, 0, true, true);
-    s.cycle(tab, now, 4, true, true);
-    TEST_ASSERT_FLOAT_WITHIN(0.03f, 10 * 0.4743f, total(tab));
-}
-
-void test_rain_uplink_lost() {
-    StationTable tab;
-    uint32_t now = 1000;
-    FakeStation s(0.4743f);
-    s.cycle(tab, now, 2, true, true);
-    s.cycle(tab, now, 5, false, false);
-    s.cycle(tab, now, 1, true, true);
-    TEST_ASSERT_FLOAT_WITHIN(0.03f, 8 * 0.4743f, total(tab));
 }
 
 void test_rain_counter_wraps() {
@@ -172,35 +254,18 @@ void test_rain_counter_wraps() {
     TEST_ASSERT_FLOAT_WITHIN(0.02f, 5 * 0.4743f, total(tab));
 }
 
-void test_rain_station_restarted() {
-    StationTable tab;
-    uint32_t now = 1000;
-    FakeStation s(0.4743f);
-    for (int i = 0; i < 20; ++i) s.cycle(tab, now, 7, true, true);
-    s.powerLoss();
-    s.cycle(tab, now, 2, true, true);  // rc 140 -> 2: 65398 pulses modulo 65536
-    TEST_ASSERT_FLOAT_WITHIN(0.15f, 142 * 0.4743f, total(tab));
-    // The same, but the first frames after the restart are lost until seq is larger again.
-    s.powerLoss();
-    s.rc = 1;
-    for (int i = 0; i < 30; ++i) s.cycle(tab, now, 0, false, false);
-    s.powerLoss();
-    s.seq = 40;
-    s.cycle(tab, now, 1, true, true);
-    TEST_ASSERT_FLOAT_WITHIN(0.15f, 143 * 0.4743f, total(tab));
-}
-
 void test_rain_gateway_restarted() {
     uint32_t now = 1000;
-    FakeStation s(0.4743f);
+    FakeStation s(0.2f);
     {
         StationTable before;
         s.cycle(before, now, 30, true, true);
     }
-    StationTable tab;  // rc unknown: "rain" is used, the 30 old pulses are not added again
-    s.cycle(tab, now, 2, true, true);
-    s.cycle(tab, now, 3, true, true);
-    TEST_ASSERT_FLOAT_WITHIN(0.02f, 5 * 0.4743f, total(tab));
+    StationTable tab;  // rc unknown: "rain" is used, the 30 delivered pulses are not added again
+    s.cycle(tab, now, 2, true, false);
+    s.cycle(tab, now, 3, true, false);
+    s.cycle(tab, now, 0, true, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 5 * 0.2f, total(tab));
 }
 
 void test_rain_without_rc() {
@@ -215,28 +280,19 @@ void test_rain_without_rc() {
     TEST_ASSERT_FLOAT_WITHIN(0.03f, 7 * 0.4743f, total(tab));
 }
 
-/// Random rain and losses with other calibrations, learned from the frames.
-void test_rain_random_losses() {
-    uint32_t rnd = 12345;
-    const auto next = [&rnd](uint32_t n) {
-        rnd = rnd * 1664525u + 1013904223u;
-        return (rnd >> 16) % n;
-    };
-    for (const float k : {0.2f, 0.2794f, 0.4743f, 1.0f}) {
+/// N2: 2500 pulses do not fit in "rain" (999.99 mm): the rest arrives with the next frames.
+void test_rain_beyond_the_field_limit() {
+    for (const bool gateway_restarted : {false, true}) {
         StationTable tab;
         uint32_t now = 1000;
-        FakeStation s(k);
-        uint32_t pulses = 1;
+        FakeStation s(0.4743f);
+        if (!gateway_restarted) s.cycle(tab, now, 0, true, true);
+        s.cycle(tab, now, 2500, false, false);
+        s.cycle(tab, now, 0, true, false);
         s.cycle(tab, now, 0, true, true);
-        s.cycle(tab, now, 1, true, true);  // the calibration is learned here
-        for (int i = 0; i < 500; ++i) {
-            const uint32_t n = next(3) == 0 ? next(30) : 0;
-            pulses += n;
-            s.cycle(tab, now, n, next(5) != 0, next(3) != 0);
-        }
         s.cycle(tab, now, 0, true, true);
-        // Rounding of "rain" only: at most 0.005 mm for each frame.
-        TEST_ASSERT_FLOAT_WITHIN(1.0f, static_cast<float>(pulses) * k, total(tab));
+        TEST_ASSERT_EQUAL_UINT32(0, s.pending);
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, 2500 * 0.4743f, total(tab));
     }
 }
 
@@ -251,7 +307,7 @@ void test_state_reports_only_the_new_rain() {
     TEST_ASSERT_FALSE(deserializeJson(doc, tab.find("a")->state));
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 0.5f, doc["rain"].as<float>());
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 1.5f, doc["rain_total"].as<float>());
-    TEST_ASSERT_EQUAL(3, doc["rc"].as<int>());
+    TEST_ASSERT_EQUAL(40003, doc["rc"].as<int>());
 }
 
 /// The largest frame accepted by the decoder must fit in the MQTT buffer.
@@ -313,13 +369,16 @@ int main(int, char **) {
     RUN_TEST(test_duplicate_across_millis_wrap);
     RUN_TEST(test_table_full_replaces_the_oldest);
     RUN_TEST(test_pending_flags);
-    RUN_TEST(test_rain_both_acks_lost);
-    RUN_TEST(test_rain_uplink_lost);
+    RUN_TEST(test_rain_all_acks_lost_other_calibration);
+    RUN_TEST(test_rain_exhaustive_short_sequences);
+    RUN_TEST(test_rain_random_losses);
+    RUN_TEST(test_rain_station_restarts);
+    RUN_TEST(test_rain_station_restarted_with_higher_seq);
+    RUN_TEST(test_rain_station_restarted_with_same_rc);
     RUN_TEST(test_rain_counter_wraps);
-    RUN_TEST(test_rain_station_restarted);
     RUN_TEST(test_rain_gateway_restarted);
     RUN_TEST(test_rain_without_rc);
-    RUN_TEST(test_rain_random_losses);
+    RUN_TEST(test_rain_beyond_the_field_limit);
     RUN_TEST(test_state_reports_only_the_new_rain);
     RUN_TEST(test_state_json);
     RUN_TEST(test_state_json_worst_case_fits);

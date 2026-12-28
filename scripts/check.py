@@ -5,7 +5,8 @@ Each build is copied at once to dist/ (emptied before the first one) as <env>-fi
 <env>-firmware.factory.bin; a missing <env>-firmware.bin is a failure.
 
 Usage: python scripts/check.py [--skip-build]
-With --skip-build the firmware is not built and SYS-05 is checked on the sources only.
+With --skip-build the firmware is not built: SYS-05 is checked on the ELF files of the last build
+and fails if they are missing.
 Exit code != 0 if any step fails. Python 3.12, stdlib + pyyaml only.
 
 Environment handling (Windows):
@@ -96,9 +97,8 @@ def main() -> int:
             results.append(("build " + e, ok, secs, tries))
             results.append(("dist/%s-firmware.bin" % e, ok and collect(e), 0.0, 1))
     ok, secs, tries = run("SYS-05: no WiFi/BLE/Zigbee/OTA on the station",
-                          [sys.executable, str(ROOT / "tools" / "check_no_radio.py")]
-                          + (["--sources-only"] if skip_build else []), ROOT, env)
-    results.append(("check_no_radio.py" + (" (src)" if skip_build else ""), ok, secs, tries))
+                          [sys.executable, str(ROOT / "tools" / "check_no_radio.py")], ROOT, env)
+    results.append(("check_no_radio.py", ok, secs, tries))
     ok, secs, tries = run("configuration and pinout", [sys.executable, str(ROOT / "tools" / "check_config.py")],
                           ROOT, env)
     results.append(("check_config.py", ok, secs, tries))

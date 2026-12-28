@@ -17,8 +17,10 @@ constexpr uint32_t kLowBatterySleepS = 3600;
 constexpr int64_t kDueSlackUs = 500000;
 /// Shortest deep sleep that is ever requested.
 constexpr int64_t kMinSleepUs = 100000;
-/// More rain wake-ups than this in one period mean a chattering contact (> 90 mm per period).
-constexpr uint32_t kMaxRainWakesPerPeriod = 200;
+/// Rain intensity that no real event sustains: beyond it the contact is chattering.
+constexpr float kMaxRainMmPerHour = 1000.0f;
+/// Rain wake-ups always allowed in a period, however short.
+constexpr uint32_t kMinRainWakeLimit = 100;
 
 /// True if the measurement cycle must run now (also when the clock was reset).
 bool isCycleDue(int64_t now_us, int64_t deadline_us, uint32_t period_s);
@@ -52,9 +54,31 @@ struct WakePlan {
  * @param rain_counted  That closure has already been counted; if not, waking at once is
  *                      correct because EXT1 will count it.
  * @param button_low    Button currently pressed.
- * @param rain_wakes    Rain wake-ups already served in this period.
+ * @param rain_allowed  False while the contact is excluded because it chatters (RainStorm).
  */
-WakePlan planWake(bool rain_low, bool rain_counted, bool button_low, uint32_t rain_wakes);
+WakePlan planWake(bool rain_low, bool rain_counted, bool button_low, bool rain_allowed);
+
+/// Rain wake-ups allowed in a period: kMaxRainMmPerHour with this calibration.
+uint32_t rainWakeLimit(uint32_t period_s, float mm_per_pulse);
+
+/**
+ * @brief Protection against a chattering rain contact, kept in RTC memory.
+ *
+ * When a period reaches the limit, rain wake-ups stop until the next cycle. If it happens again at
+ * the next attempt the pause grows: 1, 3, 7, 15 whole periods. A normal period resets it.
+ */
+struct RainStorm {
+    uint32_t wakes = 0;    ///< Rain wake-ups in this period.
+    uint8_t level = 0;     ///< Consecutive attempts that reached the limit.
+    uint8_t blocked = 0;   ///< Whole periods still to be skipped.
+
+    bool allowed(uint32_t limit) const { return blocked == 0 && wakes < limit; }
+    /// Close the period: call it at the start of every cycle.
+    void newPeriod(uint32_t limit);
+};
+
+/// Longest time to wait for TxDone.
+uint32_t txTimeoutMs(float airtime_ms);
 
 /// True if the button must be checked for a long press: a button stuck low is served only once.
 bool isNewPress(bool woke_on_button, bool low_now, bool low_at_sleep);

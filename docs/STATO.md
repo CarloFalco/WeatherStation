@@ -22,7 +22,7 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni applicate, da riverificare insieme alla fase 3 |
 | Fase 3: PCB | pcb-engineer | `hardware/` | sbrogliato, DRC 0 errori, export rigenerati alle 21:54 del 28/12; verifica indipendente in corso (fasi 1 e 3 insieme) |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (76 controlli); verificatore insieme alla base |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | verificatore FAIL su `ab2ab52`: B1 attesa infinita BME280, B2 DIO0 bloccato alto, B3 pioggia falsata con taratura diversa. Correzioni in corso (D-032, D-033), poi seconda verifica |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | corretti B1, B2, B3 e guasti ripetuti; `check.py` verde (113 test native); seconda verifica in corso |
 | Fase 4b: CAD base | cad-engineer | `cad/` | in corso |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
@@ -43,7 +43,7 @@ gateway.board, batteria, pannello, caricatore, lora, pluviometro.mm_per_impulso,
 - Autonomia: con autoscarica ipotizzata 2,5%/mese il nominale scende a circa 13 mesi, e con reed anemometro fermo chiuso può andare sotto 12. L'utente ha scelto di lasciare 3V3_SW acceso durante il vento (D-022): il margine va confermato con la misura dei consumi.
 - Progetto dentro OneDrive: possibili blocchi di file durante build (consigliato spostarlo).
 - Filtro ANEMO 100 nF con pull-up 100k taglia sopra ~30 m/s: si procede con 10 nF (D-012), stesso footprint: l'utente può ancora cambiarlo.
-- Budget calcolato, non misurato: nominale 20,0 mesi; 13,3 con autoscarica 2%/mese; 8,9 con 5%/mese (cella + protezione, valore generico); peggiore 10,1. Serve il datasheet della cella reale.
+- Budget calcolato, non misurato: nominale 21,0 mesi; 13,8 con autoscarica 2%/mese; 9,1 con 5%/mese (cella + protezione, valore generico); peggiore 10,2; base spenta a lungo 20,0. Serve il datasheet della cella reale.
 - UART0 TX resta alto da reset a `setup()` (circa 150 ms) anche in `station-release`: non eliminabile dal firmware.
 - Reed fermo chiuso: ANEMO risolto a progetto con D-020 (da applicare in firmware, schema e BOM, poi verificare); RAIN circa 70 uA continui, solo in caso di guasto o basculante bloccato.
 - Footprint connettori RJ: modello ignoto, `da_confermare`.

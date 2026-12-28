@@ -56,4 +56,10 @@ size_t formatConfig(const Config &c, char *out, size_t cap);
 /// Period actually used: never shorter than the 1 % duty cycle allows.
 uint32_t effectivePeriodS(const Config &c);
 
+/**
+ * @brief Software deadline of a whole cycle: wind window, both transmissions with their ACK
+ *        windows and 10 s of margin. 15.8 s with the default configuration (D-033).
+ */
+uint32_t cycleDeadlineMs(const Config &c);
+
 }  // namespace logic

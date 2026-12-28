@@ -31,9 +31,9 @@ radio:                   # docs/spec/03-protocollo-lora.md
   preambolo: {v: 8, tipo: spec, fonte: "spec 03"}
   crc: {v: 1, tipo: spec, fonte: "spec 03: CRC attivo"}
   header_esplicito: {v: 1, tipo: spec, fonte: "SX1276 LoRa, header esplicito (default RadioLib)"}
-  payload_max_byte: {v: 235, tipo: spec, fonte: "spec 03: <= 235 byte (D-027)"}
+  payload_max_byte: {v: 250, tipo: spec, fonte: "spec 03: <= 250 byte (D-032)"}
 
-payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3}'
+payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"rk":0.4743,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3}'
 ack_esempio: '{"type":"ack","id":"ws-01","seq":1}'
 
 correnti_ma:
@@ -151,9 +151,9 @@ durate_s:
     tipo: stima
     fonte: "BME280 avvio 2 ms max (Table 1 p. 8), AS5600 power-up 10 ms max (Figure 10 p. 9), INA3221 recupero 40 us (p. 11); sonda con 555: stima ~50 ms. Valore prudente; CPU in light sleep."
   letture:
-    v: 0.170
+    v: 0.045
     tipo: stima
-    fonte: "Firmware fase 2: Adafruit BME280 2.3.0 ha attese fisse di 10 + 100 ms in init() piu' la misura forzata (13 ms); INA3221 media 16 campioni (106 ms) in parallelo; ADC 32 campioni; margine per I2C a 400 kHz. CPU contata attiva per tutta la durata, anche nei delay() (prudente). Da misurare."
+    fonte: "Driver BME280 proprio (nessuna attesa fissa di 110 ms come nella libreria Adafruit): attesa 11 ms per la misura (9,3 ms massimi, datasheet sez. 9.1) + circa 1 ms di I2C; INA3221 media 4 campioni = 4 x 6 x 1,1 = 26 ms in parallelo, letta ogni 5 ms; ADC 32 campioni circa 3 ms; margine. CPU contata attiva anche nei delay() (prudente). Da misurare."
   misura_bme280:
     v: 0.0133
     tipo: datasheet
@@ -170,6 +170,14 @@ durate_s:
     v: 0.300
     tipo: calcolo
     fonte: "Firmware: pausa casuale 0-300 ms prima del ritentativo, light sleep con radio in standby; uso il massimo (solo caso peggiore)"
+  watchdog_dopo_scadenza:
+    v: 10.0
+    tipo: calcolo
+    fonte: "Firmware: il watchdog scatta 10 s dopo la scadenza software del ciclo (station/main.cpp, kWatchdogMarginMs)"
+  scadenza_ciclo:
+    v: 16.0
+    tipo: calcolo
+    fonte: "Firmware: cycleDeadlineMs() con la configurazione di default, 10 s + 3 s di vento + 2 x (attesa TX + finestra ACK), arrotondata"
   chiusura:
     v: 0.010
     tipo: stima
@@ -195,6 +203,12 @@ risvegli_vento_hz:       # frequenza degli impulsi: 2 risvegli per impulso (due 
   nominale: {v: 7.5, tipo: stima, fonte: "Stima: vento medio 5 m/s / 0,667 m/s per Hz"}
   peggiore: {v: 45.0, tipo: stima, fonte: "Stima: 30 m/s in ogni ciclo (pessimistico)"}
   letture_direzione_hz: {v: 2.0, tipo: calcolo, fonte: "Firmware: una lettura AS5600 ogni 500 ms"}
+
+guasti:                  # D-033, lib/logic/fault_guard
+  reset_al_giorno:
+    v: 1.3
+    tipo: calcolo
+    fonte: "Guasto permanente di una fase: dopo i primi tentativi si riprova ogni 144 cicli (un giorno a 600 s). test_station, test_permanent_fault_is_rare: al massimo 12 reset nella prima settimana, compresi quelli iniziali; 9 / 7 giorni = 1,3"
 
 pioggia_impulsi_giorno:
   nominale: {v: 20, tipo: stima, fonte: "Stima: ~9,5 mm/giorno su giornata piovosa (20 x 0,4743 mm)"}

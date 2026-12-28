@@ -7,6 +7,8 @@
 #include <stdint.h>
 
 #include "config.h"
+#include "fault_guard.h"
+#include "schedule.h"
 
 namespace logic {
 
@@ -19,11 +21,14 @@ struct RetainedData {
     uint16_t rain_count = 0;       ///< All the pulses ever counted, modulo 65536 (field rc).
     uint32_t seq = 0;              ///< Last sequence number used (0 = none).
     int64_t next_cycle_us = 0;     ///< Deadline of the next cycle (RTC clock).
-    uint32_t rain_wakes = 0;       ///< Rain wake-ups since the last cycle.
+    RainStorm storm;               ///< Chattering rain contact.
+    FaultState faults;             ///< Phase reached and repeated faults.
+    uint8_t cycles_without_ack = 0;
     uint32_t sleep_limit_s = 600;  ///< Longest residual sleep (period, or 1 h on low battery).
     uint8_t rain_low_at_sleep = 1;
     uint8_t button_low_at_sleep = 0;
     uint8_t radio_asleep = 0;      ///< The SX1276 was put to sleep before the last deep sleep.
+    uint8_t radio_sleep_forced = 0;  ///< forceSleep() was already tried after a hang.
     Config config;
 };
 
@@ -32,6 +37,12 @@ inline void addRainPulses(RetainedData &d, uint32_t pulses) {
     d.rain_pending += pulses;
     d.rain_count = static_cast<uint16_t>(d.rain_count + pulses);
 }
+
+/**
+ * Version of RetainedData and PulseMirror. INCREASE IT whenever a member is added, removed, moved or
+ * changes meaning: the old content is then discarded instead of being misread.
+ */
+constexpr uint32_t kRetainedVersion = 2;
 
 /// RetainedData plus integrity check. Must live in no-init memory: do not rely on constructors.
 struct RetainedBlock {

@@ -43,6 +43,9 @@ bool PulseInput::begin() {
     debouncer_.reset(high, start_us_);
     count_ = 0;
     logged_ = 0;
+    if (mirror_ != nullptr) {
+        mirror_->set(0);
+    }
     portEXIT_CRITICAL(&mux_);
 
     gpio_set_intr_type(pin_, high ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
@@ -96,6 +99,9 @@ void PulseInput::onInterrupt() {
     portENTER_CRITICAL_ISR(&mux_);
     if (debouncer_.update(high, now)) {
         ++count_;
+        if (mirror_ != nullptr) {
+            mirror_->set(count_);
+        }
         if (logged_ < log_size_) {
             log_[logged_++] = static_cast<uint32_t>(now - start_us_);
         }
@@ -109,6 +115,9 @@ uint32_t PulseInput::take() {
     portENTER_CRITICAL(&mux_);
     const uint32_t n = count_;
     count_ = 0;
+    if (mirror_ != nullptr) {
+        mirror_->set(0);
+    }
     portEXIT_CRITICAL(&mux_);
     return n;
 }

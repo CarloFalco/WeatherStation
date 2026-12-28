@@ -1,30 +1,16 @@
 #include "sensors.h"
 
 #include <Arduino.h>
-#include <Wire.h>
+
+#include "i2c_bus.h"
 
 namespace drivers {
 
 namespace {
 
-bool readRegs(uint8_t addr, uint8_t reg, uint8_t *buf, size_t n) {
-    Wire.beginTransmission(addr);
-    Wire.write(reg);
-    if (Wire.endTransmission(false) != 0) {
-        return false;
-    }
-    if (Wire.requestFrom(addr, n) != n) {
-        return false;
-    }
-    for (size_t i = 0; i < n; ++i) {
-        buf[i] = static_cast<uint8_t>(Wire.read());
-    }
-    return true;
-}
-
 bool read16(uint8_t addr, uint8_t reg, uint16_t &out) {
     uint8_t b[2];
-    if (!readRegs(addr, reg, b, 2)) {
+    if (!i2cRead(addr, reg, b, 2)) {
         return false;
     }
     out = static_cast<uint16_t>((b[0] << 8) | b[1]);
@@ -45,16 +31,16 @@ constexpr uint8_t kInaMaskEnable = 0x0F;
 constexpr uint8_t kInaManufacturerId = 0xFE;
 constexpr uint16_t kInaManufacturer = 0x5449;
 constexpr uint16_t kInaConversionReady = 0x0001;
-/// Channels 1-3 on, 16 averages, 1.1 ms conversions, continuous: 16 x 6 x 1.1 = 106 ms.
-constexpr uint16_t kInaConfigValue = 0x7527;
-constexpr uint32_t kInaTimeoutMs = 150;
+/// Channels 1-3 on, 4 averages, 1.1 ms conversions, continuous: 4 x 6 x 1.1 = 26 ms.
+constexpr uint8_t kInaConfigValue[2] = {0x73, 0x27};
+constexpr uint32_t kInaTimeoutMs = 60;
 
 }  // namespace
 
 bool readAs5600(float &deg_out) {
     uint8_t status = 0;
     uint16_t raw = 0;
-    if (!readRegs(kAs5600Addr, kAs5600Status, &status, 1) || (status & kAs5600MagnetDetected) == 0 ||
+    if (!i2cRead(kAs5600Addr, kAs5600Status, &status, 1) || (status & kAs5600MagnetDetected) == 0 ||
         !read16(kAs5600Addr, kAs5600RawAngle, raw)) {
         return false;
     }
@@ -67,11 +53,7 @@ bool startIna3221() {
     if (!read16(kInaAddr, kInaManufacturerId, id) || id != kInaManufacturer) {
         return false;
     }
-    Wire.beginTransmission(kInaAddr);
-    Wire.write(kInaConfig);
-    Wire.write(static_cast<uint8_t>(kInaConfigValue >> 8));
-    Wire.write(static_cast<uint8_t>(kInaConfigValue & 0xFF));
-    if (Wire.endTransmission() != 0) {
+    if (!i2cWrite(kInaAddr, kInaConfig, kInaConfigValue, sizeof(kInaConfigValue))) {
         return false;
     }
     uint16_t flags = 0;

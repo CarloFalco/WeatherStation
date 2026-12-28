@@ -9,6 +9,7 @@
 #include <string>
 
 #include "config.h"
+#include "rain.h"
 #include "retained.h"
 
 using logic::Config;
@@ -122,6 +123,21 @@ void test_anemometer_pull_up() {
     TEST_ASSERT_EQUAL(0, c.anemo_pullup_external);
 }
 
+/// D-033: 15-20 s with the default configuration.
+void test_cycle_deadline() {
+    Config c;
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(15000, logic::cycleDeadlineMs(c));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(20000, logic::cycleDeadlineMs(c));
+}
+
+void test_pulse_mirror() {
+    logic::PulseMirror m = {0x5A5A5A5A, 0x5A5A5A5A};  // power-on garbage
+    TEST_ASSERT_EQUAL_UINT32(0, m.recover());
+    m.set(7);
+    TEST_ASSERT_EQUAL_UINT32(7, m.recover());
+    TEST_ASSERT_EQUAL_UINT32(0, m.recover());
+}
+
 void test_rain_counters() {
     logic::RetainedData d;
     logic::addRainPulses(d, 65530);
@@ -179,7 +195,7 @@ void test_period_respects_duty_cycle() {
     Config c;
     TEST_ASSERT_EQUAL_UINT32(600, logic::effectivePeriodS(c));
     c.interval_s = 60;
-    TEST_ASSERT_EQUAL_UINT32(74, logic::effectivePeriodS(c));  // 2 x 368.9 ms at 1 %
+    TEST_ASSERT_EQUAL_UINT32(78, logic::effectivePeriodS(c));  // 2 x 389.4 ms at 1 %
     c.interval_s = 600;
     c.spreading_factor = 12;
     TEST_ASSERT_GREATER_THAN_UINT32(1400, logic::effectivePeriodS(c));
@@ -225,6 +241,8 @@ int main(int, char **) {
     RUN_TEST(test_invalid_values_keep_defaults);
     RUN_TEST(test_tx_power_is_limited_to_14_dbm);
     RUN_TEST(test_anemometer_pull_up);
+    RUN_TEST(test_cycle_deadline);
+    RUN_TEST(test_pulse_mirror);
     RUN_TEST(test_rain_counters);
     RUN_TEST(test_unknown_keys_and_sections_are_ignored);
     RUN_TEST(test_binary_garbage_is_harmless);

@@ -14,6 +14,8 @@ const FieldSpec kFields[kFieldCount] = {
     // Two decimals: one tipping-bucket pulse (0.4743 mm) would lose 5 % with a single one.
     {"rain", &Telemetry::rain, 2, 0.0f, 999.99f},
     {"rc", &Telemetry::rc, 0, 0.0f, 65535.0f},
+    // Calibration of the station in mm per pulse: with rc it lets the gateway compute the rain.
+    {"rk", &Telemetry::rk, 4, 0.01f, 10.0f},
     {"ws", &Telemetry::ws, 1, 0.0f, 99.9f},
     {"wg", &Telemetry::wg, 1, 0.0f, 99.9f},
     {"wd", &Telemetry::wd, 0, 0.0f, 360.0f},

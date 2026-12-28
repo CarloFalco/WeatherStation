@@ -8,16 +8,12 @@
  */
 #include <stdint.h>
 
+#include "bme280_math.h"
+
 namespace drivers {
 
-/// Temperature (degC), humidity (%) and pressure (hPa); each one may be missing.
-struct Bme280Reading {
-    bool t_ok = false, rh_ok = false, p_ok = false;
-    float t = 0, rh = 0, p = 0;
-};
-
-/// One forced measurement, all channels x1 (address 0x76, then 0x77). Station builds only.
-bool readBme280(Bme280Reading &out);
+/// One forced measurement, all channels x1 (address 0x76, then 0x77). At most about 40 ms.
+bool readBme280(logic::Bme280Values &out);
 
 /// Raw vane angle in degrees from the AS5600; false if no magnet is detected.
 bool readAs5600(float &deg_out);
@@ -28,7 +24,7 @@ struct Ina3221Reading {
     uint16_t bus[3];
 };
 
-/// Check the INA3221 identity and start continuous conversions averaged over 16 samples.
+/// Check the INA3221 identity and start continuous conversions averaged over 4 samples.
 bool startIna3221();
 /// Wait (bounded) for a complete averaged conversion and read it.
 bool readIna3221(Ina3221Reading &out);

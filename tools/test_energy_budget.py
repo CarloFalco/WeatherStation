@@ -57,6 +57,15 @@ class EnergyBudgetTest(unittest.TestCase):
     def test_resting_anemometer_does_not_change_the_quiescent_current(self):
         self.assertEqual(self.nominal(anemo_stuck=True)["rest_ua"], self.nominal()["rest_ua"])
 
+    def test_gateway_off_and_faulty_phase(self):
+        base = self.nominal()
+        off = self.nominal(ack_full_windows=True)
+        # 600 ms instead of 127 ms of reception, still a single transmission.
+        self.assertAlmostEqual(off["cycle_mas"] - base["cycle_mas"], (10.3 + 0.18) * (0.6 - 0.127056), places=2)
+        fault = self.nominal(fault_resets_day=1.0)
+        self.assertGreater(fault["total_mah"] - base["total_mah"], 0.3)  # 26 s with the CPU active
+        self.assertLess(self.nominal(radio_skipped=True)["cycle_mas"], base["cycle_mas"])
+
     def test_extra_cases_add_up(self):
         base = self.nominal()["total_mah"]
         cell = self.nominal(self_discharge_pct_month=2.0)["total_mah"] - base

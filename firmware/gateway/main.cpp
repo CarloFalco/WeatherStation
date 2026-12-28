@@ -198,8 +198,11 @@ void sendAck(const protocol::Telemetry &t, uint32_t rx_ms) {
     }
 }
 
-/// Read, validate, acknowledge, then hand the frame over to the publisher.
-void handlePacket() {
+/**
+ * @brief Read, validate, acknowledge, then hand the frame over to the publisher.
+ * @return false if reception could not be restarted or DIO0 is stuck: the radio must be reset.
+ */
+bool handlePacket() {
     uint8_t buf[256];
     const uint32_t rx_ms = g_rx_done_ms;
     const int n = g_radio.readPacket(buf, sizeof(buf));
@@ -213,10 +216,10 @@ void handlePacket() {
     if (err == protocol::DecodeError::Ok) {
         sendAck(t, rx_ms);  // duplicates too: the station did not get the previous ACK
     }
-    g_radio.startReceive();
+    const bool receiving = g_radio.startReceive();
     if (err != protocol::DecodeError::Ok) {
         Serial.printf("rejected packet: %s, %d, rssi %.0f\n", protocol::errorName(err), n, static_cast<double>(rssi));
-        return;
+        return receiving;
     }
 
     xSemaphoreTake(g_table_mutex, portMAX_DELAY);
@@ -228,6 +231,7 @@ void handlePacket() {
     if (a == logic::Accept::New) {
         xTaskNotifyGive(g_publisher);
     }
+    return receiving;
 }
 
 }  // namespace
@@ -258,8 +262,12 @@ void loop() {
             attachInterrupt(gw_pins::LORA_DIO0, onDio0, RISING);
         }
     } else if (radio_ok && digitalRead(gw_pins::LORA_DIO0) == HIGH) {
-        handlePacket();
+        radio_ok = handlePacket();
         last_event_ms = now;
+        if (!radio_ok) {
+            Serial.printf("radio lost (%d), restarting\n", g_radio.lastError());
+            tried = false;  // at once; if it fails, every kRadioRetryMs
+        }
     } else if (radio_ok && now - last_event_ms > kRadioSilenceMs) {
         radio_ok = false;
         tried = false;

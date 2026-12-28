@@ -31,16 +31,36 @@ int64_t residualSleepUs(int64_t deadline_us, int64_t now_us, uint32_t max_s) {
     return left < kMinSleepUs ? kMinSleepUs : left;
 }
 
-WakePlan planWake(bool rain_low, bool rain_counted, bool button_low, uint32_t rain_wakes) {
+WakePlan planWake(bool rain_low, bool rain_counted, bool button_low, bool rain_allowed) {
     WakePlan p;
     const bool rain_stuck = rain_low && rain_counted;
-    const bool allowed = rain_wakes < kMaxRainWakesPerPeriod;
-    p.rain_enabled = !rain_stuck && allowed;
-    p.rain_release_enabled = rain_stuck && allowed;
+    p.rain_enabled = !rain_stuck && rain_allowed;
+    p.rain_release_enabled = rain_stuck && rain_allowed;
     p.button_enabled = !button_low;
     p.rain_low_at_sleep = rain_stuck;
     p.button_low_at_sleep = button_low;
     return p;
+}
+
+uint32_t rainWakeLimit(uint32_t period_s, float mm_per_pulse) {
+    const float n = kMaxRainMmPerHour / 3600.0f * static_cast<float>(period_s) / mm_per_pulse;
+    return n > static_cast<float>(kMinRainWakeLimit) ? static_cast<uint32_t>(n) : kMinRainWakeLimit;
+}
+
+void RainStorm::newPeriod(uint32_t limit) {
+    if (blocked > 0) {
+        --blocked;
+    } else if (wakes >= limit) {
+        level = level < 5 ? level + 1 : 5;
+        blocked = static_cast<uint8_t>((1U << (level - 1)) - 1);
+    } else {
+        level = 0;
+    }
+    wakes = 0;
+}
+
+uint32_t txTimeoutMs(float airtime_ms) {
+    return static_cast<uint32_t>(airtime_ms * 1.5f) + 100;
 }
 
 bool isNewPress(bool woke_on_button, bool low_now, bool low_at_sleep) {

@@ -68,7 +68,7 @@ Set setStation(Config &c, const char *key, const char *v) {
 }
 
 Set setSensors(Config &c, const char *key, const char *v) {
-    if (strcmp(key, "rain_mm_per_pulse") == 0) return result(parseFloat(v, 0.001f, 10.0f, c.rain_mm_per_pulse));
+    if (strcmp(key, "rain_mm_per_pulse") == 0) return result(parseFloat(v, 0.01f, 10.0f, c.rain_mm_per_pulse));
     if (strcmp(key, "wind_mps_per_hz") == 0) return result(parseFloat(v, 0.001f, 20.0f, c.wind_mps_per_hz));
     if (strcmp(key, "wind_window_ms") == 0) return result(parseInt(v, 1000, 10000, c.wind_window_ms));
     if (strcmp(key, "north_offset_deg") == 0) return result(parseFloat(v, -360.0f, 360.0f, c.north_offset_deg));
@@ -205,6 +205,14 @@ size_t formatConfig(const Config &c, char *out, size_t cap) {
         static_cast<double>(c.bandwidth_khz), c.spreading_factor, c.coding_rate, c.sync_word, c.preamble,
         c.tx_power_dbm, c.ack_window_ms);
     return (n < 0 || static_cast<size_t>(n) >= cap) ? 0 : static_cast<size_t>(n);
+}
+
+uint32_t cycleDeadlineMs(const Config &c) {
+    const float air = loraAirtimeMs(protocol::kMaxPayloadBytes, c.spreading_factor, c.bandwidth_khz,
+                                    c.coding_rate, c.preamble);
+    const uint32_t radio_ms = static_cast<uint32_t>(protocol::kMaxTransmissions) *
+                              (txTimeoutMs(air) + c.ack_window_ms);
+    return 10000 + c.wind_window_ms + radio_ms;
 }
 
 uint32_t effectivePeriodS(const Config &c) {

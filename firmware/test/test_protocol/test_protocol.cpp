@@ -24,6 +24,7 @@ static Telemetry sample() {
     t.p.set(1013.2f);
     t.rain.set(0.6f);
     t.rc.set(1234);
+    t.rk.set(0.4743f);
     t.ws.set(3.2f);
     t.wg.set(5.1f);
     t.wd.set(270);
@@ -46,7 +47,7 @@ void test_encode_matches_spec() {
     // Spec 03 example.
     TEST_ASSERT_EQUAL_STRING(
         "{\"type\":\"data\",\"id\":\"ws-01\",\"fw\":\"4.0.0\",\"seq\":1,\"t\":21.4,\"rh\":63.0,"
-        "\"p\":1013.2,\"rain\":0.60,\"rc\":1234,\"ws\":3.2,\"wg\":5.1,\"wd\":270,\"soil\":42,\"vbat\":3.98,"
+        "\"p\":1013.2,\"rain\":0.60,\"rc\":1234,\"rk\":0.4743,\"ws\":3.2,\"wg\":5.1,\"wd\":270,\"soil\":42,\"vbat\":3.98,"
         "\"soc\":87,\"ibat\":-5,\"ipan\":120,\"iload\":3}",
         buf);
     TEST_ASSERT_EQUAL(strlen(buf), n);
@@ -70,7 +71,7 @@ void test_round_trip_all_fields() {
 void test_decode_spec_example() {
     Telemetry t;
     const std::string s =
-        R"({"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3})";
+        R"({"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"rk":0.4743,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3})";
     TEST_ASSERT_EQUAL(static_cast<int>(DecodeError::Ok), static_cast<int>(decode(s, t)));
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.6f, t.rain.value);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, -5.0f, t.ibat.value);
@@ -151,8 +152,8 @@ void test_maximum_length_fits() {
     TEST_MESSAGE(msg);
     TEST_ASSERT_GREATER_THAN(0, n);
     TEST_ASSERT_LESS_OR_EQUAL(kMaxPayloadBytes, n);
-    TEST_ASSERT_EQUAL(235, kMaxPayloadBytes);
-    TEST_ASSERT_EQUAL(233, n);  // stated in spec 03
+    TEST_ASSERT_EQUAL(250, kMaxPayloadBytes);
+    TEST_ASSERT_EQUAL(246, n);  // stated in spec 03
     Telemetry b;
     TEST_ASSERT_EQUAL(static_cast<int>(DecodeError::Ok), static_cast<int>(decodeTelemetry(buf, n, b)));
 }
@@ -214,6 +215,7 @@ void test_corrupted_messages_are_rejected() {
         {R"({"type":"data","id":"a","fw":"1","seq":1,"t":true})", DecodeError::BadField},
         {R"({"type":"data","id":"a","fw":"1","seq":1,"rh":250})", DecodeError::BadField},
         {R"({"type":"data","id":"a","fw":"1","seq":1,"rc":65536})", DecodeError::BadField},
+        {R"({"type":"data","id":"a","fw":"1","seq":1,"rk":0})", DecodeError::BadField},
         {R"({"type":"data","id":"a","fw":"1","seq":1,"rc":-1})", DecodeError::BadField},
         {R"({"type":"data","id":"a","fw":"1","seq":1,"rc":1.5})", DecodeError::BadField},
         {R"({"type":"data","id":"a","fw":"1","seq":1,"t":1e40})", DecodeError::BadField},

@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "debounce.h"
+#include "rain.h"
 
 namespace drivers {
 
@@ -60,6 +61,8 @@ public:
     bool released();
     /// True if the last level handled by the ISR was low (that closure is already counted).
     bool lowCounted();
+    /// Keep a copy of the counter in no-init RTC memory, updated by the ISR.
+    void setMirror(logic::PulseMirror *mirror) { mirror_ = mirror; }
     /// Current pin level.
     bool isLow() const { return gpio_get_level(pin_) == 0; }
 
@@ -76,6 +79,7 @@ private:
     bool parkable_;
     uint32_t *log_;
     size_t log_size_;
+    logic::PulseMirror *mirror_ = nullptr;
     size_t logged_ = 0;
     uint32_t count_ = 0;
     int64_t start_us_ = 0;

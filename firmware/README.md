@@ -12,6 +12,7 @@ Stato: **verificato-software** (build e test native). Nulla è stato provato sul
 | `gateway/` | ricevitore base, `pins_gateway.h`, `secrets.h.example` |
 | `lib/protocol/` | telemetria e ACK, condivisi |
 | `lib/logic/` | C++ puro: pioggia, vento, terreno, batteria, tempi di sonno, configurazione, duplicati, discovery |
+| `test/sim/` | scheda simulata (orologio, GPIO, I2C, radio, RTC) su cui `test_station` esegue i driver e `station/main.cpp` |
 | `lib/drivers/` | BME280, AS5600, INA3221, sonda, LoRa, ramo 3V3_SW, contatori a impulsi, LittleFS |
 | `data/config.ini` | configurazione caricata su LittleFS |
 | `test/` | test Unity eseguiti sul PC |
@@ -22,7 +23,7 @@ Dalla radice del repository (Windows, ambiente virtuale del progetto):
 
 ```
 .venv\Scripts\python.exe scripts/check.py               # tutto: 3 build, SYS-05, configurazione, test, budget
-.venv\Scripts\python.exe scripts/check.py --skip-build  # senza build: circa un minuto
+.venv\Scripts\python.exe scripts/check.py --skip-build  # senza build: usa gli ELF dell'ultima
 .venv\Scripts\pio.exe run -d firmware -e station-release
 ```
 
@@ -69,8 +70,8 @@ scartato e resta il default; le chiavi sconosciute sono ignorate; `;` e `#` iniz
 | Sezione | Chiave | Default | Limiti | Note |
 |---------|--------|---------|--------|------|
 | station | `id` | ws-01 | 1-12 caratteri `A-Z a-z 0-9 - _` | unico per stazione |
-| station | `interval_s` | 600 | 60-86400 | alzato da solo se supera l'1% di duty cycle (74 s a SF7) |
-| sensors | `rain_mm_per_pulse` | 0.4743 | 0.001-10 | |
+| station | `interval_s` | 600 | 60-86400 | alzato da solo se supera l'1% di duty cycle (78 s a SF7) |
+| sensors | `rain_mm_per_pulse` | 0.4743 | 0.01-10 | inviato alla base nel campo `rk` |
 | sensors | `wind_mps_per_hz` | 0.667 | 0.001-20 | |
 | sensors | `wind_window_ms` | 3000 | 1000-10000 | incide sul consumo |
 | sensors | `north_offset_deg` | 0 | -360-360 | angolo letto con la banderuola verso Nord |
@@ -92,10 +93,18 @@ Dopo il ripristino l'id torna `ws-01`.
 - La pioggia resta in RTC RAM finché la base non conferma; si sottraggono solo gli impulsi inviati.
 - Contatto pioggia o tasto bloccato chiuso: non risveglia più la stazione a livello basso. Per la
   pioggia resta un solo risveglio alla riapertura, che riabilita il conteggio; per il tasto si
-  ricontrolla al risveglio successivo. L'esclusione vale anche per un contatto che rimbalza di continuo (oltre 200 risvegli per periodo).
+  ricontrolla al risveglio successivo. L'esclusione vale anche per un contatto che rimbalza di continuo (oltre 1000 mm/h
+  equivalenti, minimo 100 risvegli per periodo): se si ripete la pausa cresce a 1, 3, 7, 15 periodi, e gli
+  impulsi che cadono nella pausa si perdono.
 - Batteria sotto 3,3 V: nessuna trasmissione, sonno di 1 h. Se l'INA3221 manca la tensione è
   ignota e la stazione continua a trasmettere.
-- Reset per watchdog, panic o brownout: il ciclo viene saltato e si dorme un periodo intero.
+- Il ciclo ha una scadenza software (15,8 s di default); il watchdog scatta 10 s dopo.
+- Reset per watchdog, panic o brownout: il ciclo viene saltato e si dorme 2, 4 o 8 periodi (al massimo
+  1 h). La fase che ha bloccato la stazione viene saltata per 6 cicli, poi ritentata; se si blocca
+  ancora la pausa raddoppia, fino a 144 cicli. Con la radio saltata non arrivano dati, ma la pioggia resta.
+  Se si blocca la lettura di `config.ini` si usano i default fino al reset successivo.
+- Dopo 3 cicli senza ACK si trasmette una volta sola, fino al primo ACK.
+- Tasto premuto durante il ciclo: se lo è ancora alla fine, i 3 s si valutano prima di dormire.
 - Un sensore che non risponde o dà un valore impossibile viene omesso. L'anemometro è un semplice
   contatto: scollegato è indistinguibile da vento nullo.
 
@@ -113,6 +122,18 @@ Con R10 montata su 3V3 fisso e `internal` il pull-down assorbirebbe circa 23 uA 
 la chiave deve corrispondere al montaggio. Durante la misura, a reed chiuso: circa 72 uA con
 `internal`, 33 uA con `external`. Valori calcolati (pull interni 45 kohm tipici), da misurare.
 Il tempo morto di 2 ms copre entrambi i casi.
+
+**Attenzione**: con `external` ma senza R10 l'ingresso resta flottante durante la misura e il vento è
+inaffidabile, senza che il firmware se ne accorga. Non c'è un controllo automatico: per vedere se R10
+c'è bisognerebbe confrontarla col pull-down interno (45 kohm tipici, senza limiti dichiarati), e 100k
+contro 45k danno circa 1 V, sotto la soglia di livello alto (2,5 V): i due casi si leggono uguali.
+
+### Pioggia
+
+La base calcola la pioggia nuova come differenza di `rc` per `rk`: ACK o frame persi non creano né
+doppioni né buchi. Usa `rain` solo per il primo frame dopo un proprio riavvio, con firmware vecchio o se
+la stazione ha perso l'alimentazione. Oltre 999,99 mm in sospeso (base spenta per mesi) il frame copre
+solo gli impulsi rappresentabili, anche in `rc`, e il resto arriva con i frame successivi.
 
 ## Base e Home Assistant
 

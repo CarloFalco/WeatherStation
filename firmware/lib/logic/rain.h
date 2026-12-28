@@ -33,4 +33,38 @@ uint32_t rainPendingAfterAck(uint32_t pending, uint32_t delivered);
  */
 uint32_t rainPulsesAtBoot(bool woke_on_rain, bool low_now, bool low_at_sleep);
 
+/// What one frame says about the rain.
+struct RainReport {
+    uint32_t pulses;  ///< Pulses covered by the frame: subtract exactly these after the ACK.
+    float mm;         ///< Field "rain".
+    uint16_t rc;      ///< Field "rc": cumulative counter up to the last covered pulse.
+};
+
+/**
+ * @brief Prepare the rain fields. If the pending rain does not fit in "rain" (999.99 mm) the frame
+ *        covers only a part of it, in "rc" too, and the rest goes into the next frame.
+ */
+RainReport makeRainReport(uint32_t pending, uint16_t rain_count, float mm_per_pulse);
+
+/**
+ * @brief Pulses counted by the ISR and not yet moved to the retained state.
+ *
+ * Lives in no-init RTC memory: a watchdog reset in the middle of a cycle does not lose them.
+ */
+struct PulseMirror {
+    uint32_t count;
+    uint32_t check;  ///< Complement of count: tells valid data from power-on garbage.
+
+    void set(uint32_t n) {
+        count = n;
+        check = ~n;
+    }
+    /// @return the valid count (0 after a power loss) and clear it.
+    uint32_t recover() {
+        const uint32_t n = check == ~count ? count : 0;
+        set(0);
+        return n;
+    }
+};
+
 }  // namespace logic

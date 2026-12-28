@@ -20,7 +20,7 @@ constexpr uint16_t kPreambleSymbols = 8;
 constexpr int8_t kTxPowerDbm = 14;
 
 /// Maximum telemetry payload length in bytes.
-constexpr size_t kMaxPayloadBytes = 235;
+constexpr size_t kMaxPayloadBytes = 250;
 /// ACK listening window opened by the station after each transmission.
 constexpr uint32_t kAckWindowMs = 600;
 /// Delay between reception of a frame and transmission of its ACK.
@@ -30,7 +30,7 @@ constexpr int kMaxTransmissions = 2;
 
 /**
  * Buffer sizes for id (12 characters) and firmware version (14, e.g. "4.0.0-alpha.12").
- * With every field at its longest the frame is 233 bytes long: see test_protocol.
+ * With every field at its longest the frame is 246 bytes long: see test_protocol.
  */
 constexpr size_t kIdSize = 13;
 constexpr size_t kVersionSize = 15;
@@ -52,7 +52,7 @@ struct Telemetry {
     char id[kIdSize] = {0};
     char fw[kVersionSize] = {0};
     uint32_t seq = 0;
-    OptFloat t, rh, p, rain, rc, ws, wg, wd, soil, vbat, soc, ibat, ipan, iload;
+    OptFloat t, rh, p, rain, rc, rk, ws, wg, wd, soil, vbat, soc, ibat, ipan, iload;
 };
 
 /// Static description of one measurement field.
@@ -64,7 +64,7 @@ struct FieldSpec {
     float max;                    ///< Largest legal value.
 };
 
-constexpr size_t kFieldCount = 14;
+constexpr size_t kFieldCount = 15;
 /// All the measurement fields, in transmission order.
 extern const FieldSpec kFields[kFieldCount];
 

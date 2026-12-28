@@ -3,7 +3,7 @@
 ## Stack
 PlatformIO con piattaforma **pioarduino** (la piattaforma espressif32 ufficiale non offre Arduino per il C6), Arduino core 3.x, versione bloccata:
 `platform = https://github.com/pioarduino/platform-espressif32/releases/download/55.03.39/platform-espressif32.zip`
-(se esiste una release stabile più recente e compila, usarla e annotarlo). Librerie: RadioLib, ArduinoJson 7, Adafruit BME280; versioni bloccate.
+(se esiste una release stabile più recente e compila, usarla e annotarlo). Librerie: RadioLib, ArduinoJson 7; versioni bloccate. I sensori I2C hanno driver propri con attese limitate.
 Ambienti: `station`, `station-release`, `gateway`, `native` (test Unity).
 
 ## Struttura
@@ -33,6 +33,11 @@ firmware/
 - Ingresso di sveglia bloccato basso: escluso per quel ciclo, mai un loop di risvegli.
 - Batteria < 3,3 V: niente trasmissione, sonno di 1 h.
 - Watchdog sull'intero ciclo; qualunque errore porta comunque al deep sleep.
+- Scadenza software del ciclo (15-20 s con la configurazione di default); il watchdog interviene 10 s dopo.
+- Guasti ripetuti (D-033): la fase in corso è salvata in RTC. Dopo un blocco la fase colpevole si salta per 6 cicli, poi si ritenta;
+  se fallisce ancora la pausa raddoppia, fino a 144 cicli. Il sonno dopo un blocco è di 2, 4, 8 periodi, al massimo 1 h.
+- Dopo 3 cicli senza ACK si trasmette una volta sola; il ritentativo torna al primo ACK.
+- Contatto pioggia che rimbalza di continuo (oltre 1000 mm/h equivalenti per un periodo): sveglia sospesa fino al ciclo successivo, poi per 1, 3, 7, 15 periodi.
 - Tasto reset premuto 3 s: ripristina la configurazione di default.
 - Configurazione in `/config.ini` su LittleFS: id, intervallo, mm per impulso, m/s per Hz, offset nord, taratura sonda, shunt, parametri radio.
 
