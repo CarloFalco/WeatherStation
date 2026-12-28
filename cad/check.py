@@ -3,6 +3,7 @@
 
     python cad/check.py            tutti i controlli, esportazione e render
     python cad/check.py --no-render
+    python cad/check.py --solo base    solo quel gruppo (nome come in src/registro.py)
 """
 import math
 import shutil
@@ -44,8 +45,8 @@ def vol_comune(a, b):
     return sum(s.volume for s in r.solids())
 
 
-def esporta(pezzi, assiemi):
-    if OUT.exists():
+def esporta(pezzi, assiemi, pulisci=True):
+    if pulisci and OUT.exists():
         shutil.rmtree(OUT, ignore_errors=True)
     for d in ("step", "stl", "3mf"):
         (OUT / d).mkdir(parents=True, exist_ok=True)
@@ -112,9 +113,16 @@ def controlla_interferenze(assiemi):
     print("\n[interferenze] intersezione fra tutti gli elementi di ogni assieme")
     for n, a in assiemi.items():
         trovate, coppie = [], 0
+        ingombri = [v.solido.bounding_box() for v in a.voci]
         for i, x in enumerate(a.voci):
-            for y in a.voci[i + 1:]:
-                if not bb_vicini(x.solido, y.solido):
+            for j in range(i + 1, len(a.voci)):
+                y = a.voci[j]
+                # parti comprate fra loro (scheda, fasci di cavi) e contatti dichiarati
+                if (x.gruppo == y.gruppo and x.gruppo in ("scheda", "cavo")) or frozenset((x.nome, y.nome)) in a.contatti:
+                    continue
+                p, q = ingombri[i], ingombri[j]
+                if not all(getattr(p.min, k) <= getattr(q.max, k) and getattr(q.min, k) <= getattr(p.max, k)
+                           for k in "XYZ"):
                     continue
                 coppie += 1
                 v = vol_comune(x.solido, y.solido)
@@ -365,22 +373,125 @@ def controlla_costole(assiemi):
             esito(0.05 < v <= TOL_VOL, f"{nome:20s} volume di interferenza={v:.2f} mm3")
 
 
+def controlla_base(assiemi):
+    if "base" not in assiemi:
+        return
+    print("\n[base] scheda, inserimenti, estrazione batteria, tenuta, tetto")
+    import base as BS
+    B, M = Q.base, BS.MEC
+    a = assiemi["base"]
+    s = lambda n: a.voce(n).solido
+
+    # 1. lo STEP è al posto giusto: faccia superiore a z = 0, stessi X/Y, fori M3 coincidenti
+    solidi, lastra = BS.scheda_step()
+    bb = lastra.bounding_box()
+    ok = abs(bb.max.Z) < 0.01 and abs(bb.min.Z - M["scheda"]["z"][0]) < 0.15 and abs(bb.min.X) < 0.05 \
+        and abs(bb.min.Y) < 0.05 and abs(bb.max.X - M["scheda"]["larghezza_x"]) < 0.05 \
+        and abs(bb.max.Y - M["scheda"]["altezza_y"]) < 0.05
+    esito(ok, f"STEP traslato: laminato x 0..{bb.max.X:.2f} y 0..{bb.max.Y:.2f} z {bb.min.Z:.2f}..{bb.max.Z:.2f}")
+    fori = [f.bounding_box().center() for f in lastra.faces()
+            if f.geom_type.name == "CYLINDER" and abs(f.radius - M["fori_fissaggio"][0]["diametro"] / 2) < 0.01]
+    scarti = [min(math.hypot(c.X - h["x"], c.Y - h["y"]) for c in fori) for h in M["fori_fissaggio"]] if fori else [99]
+    esito(len(scarti) == len(M["fori_fissaggio"]) and max(scarti) < 0.05, f"centri dei {len(scarti)} fori M3 dello STEP su meccanica.yaml, scarto max={max(scarti):.3f} mm")
+    lunghi = [s_ for s_ in solidi if s_.bounding_box().min.Z < BS.taglio_reofori() - 0.05]
+    basso = min(s_.bounding_box().min.Z for s_ in solidi)
+    print(f"  nota {len(lunghi)} modelli con reofori oltre {M['lato_saldature']['sporgenza_reofori']} mm "
+          f"(fino a z={basso:.1f}): nell'assieme sono rifilati, e vanno rifilati sulla scheda vera")
+    luce = BS.MEC["scheda"]["z"][0] - BS.W_FONDO
+    esito(luce >= M["lato_saldature"]["distanza_libera_consigliata"], f"luce sotto la scheda = {luce:.1f} mm")
+
+    corpo, coperchio = s("corpo"), s("coperchio")
+    # 2. margine sulle altezze stimate
+    stimati = [v for v in a.voci if v.nome.startswith(("presa_", "devkit", "usb_", "modulo_lora", "F1", "J10", "morsetti", "cavo_antenna", "cavo_car", "cavo_ina", "cavo_bat",
+                                                "cavo_pan"))]
+    d, chi = min((v.solido.distance_to(coperchio), v.nome) for v in stimati)
+    esito(d >= B.margine_z, f"altezze stimate: distanza minima dal coperchio={d:.1f} mm ({chi}), margine {B.margine_z}")
+    for dw in (-B.margine_spina_w, B.margine_spina_w):
+        perc = [box(j["asse_x"] - B.plug_w / 2, j["asse_x"] + B.plug_w / 2, BS.VE0 - 25, -0.1,
+                    B.cavo_w + dw - B.plug_h / 2, B.cavo_w + dw + B.plug_h / 2) for j in BS.JACK]
+        libero(f"spine RJ dal fondo (piastra tolta), asse w{dw:+.0f} mm", perc[0].fuse(*perc[1:]), [corpo])
+    # 3. spine USB, comandi, viti della scheda, batteria: a coperchio tolto
+    interni = [v.solido for v in a.voci if v.nome.startswith(("portabatteria", "cella", "modulo_car", "modulo_ina", "fascetta"))]
+    for k, u in enumerate(M["devkit"]["usb"]):
+        spina = box(u["faccia_x"], u["faccia_x"] + B.usb_spina_l, u["asse_y"] - B.usb_spina_w / 2,
+                    u["asse_y"] + B.usb_spina_w / 2, u["asse_z"] - B.usb_spina_h / 2, u["asse_z"] + B.usb_spina_h / 2)
+        libero(f"spina USB {u['nome']} innestata da +X", spina, [corpo] + interni)
+    alti = [corpo] + interni + [s("devkit_pcb"), s("devkit_antenna"), s("modulo_lora")]
+    for c in M["comandi"]:
+        u0, v0, u1, v1 = c["ingombro"]
+        libero(f"accesso dal fronte a {c['nome']}", box(u0, u1, v0, v1, c["z"][1] + 0.1, 60), alti)
+    u0, v0, u1, v1 = M["devkit"]["pcb"]["ingombro"]
+    libero("accesso dal fronte alla DevKit (J5)", box(u0, u1, v0, v1, M["devkit"]["pcb"]["z"][1] + 0.1, 60), [corpo] + interni)
+    for h in M["fori_fissaggio"]:
+        libero(f"cacciavite sulla vite {h['nome']} della scheda", cyl(Q.viteria.m3_testa_d / 2, Q.viteria.m3_testa_h + 0.1, 60, h["x"], h["y"]),
+               [corpo, s("devkit_pcb"), s("devkit_antenna"), s("modulo_lora")] + [s(f"presa_{j['nome']}") for j in BS.JACK])
+    for (u0, v0, u1, v1), z in BS.MORSETTI:
+        libero("cacciavite dall'alto sui morsetti", box(u0, u1, (v0 + v1) / 2 - B.cacciavite_d / 2,
+               (v0 + v1) / 2 + B.cacciavite_d / 2, z[1] + 0.1, 70), [corpo] + interni + [s("devkit_pcb"), s("modulo_lora")])
+    curva = BS.V1 - BS.H_EFF
+    esito(curva >= B.morsetti_curva, f"spazio per la curva dei cavi sopra i morsetti = {curva:.1f} mm")
+    larg = corpo.bounding_box().size.X, max(corpo.bounding_box().size.Y, coperchio.bounding_box().size.Y)
+    cresce = [params.VOLUME[i] - larg[i] for i in (0, 1)]
+    esito(min(cresce) >= 0, f"scheda {BS.PCB_W}x{BS.PCB_H}: il contenitore entra nel piatto anche se la scheda cresce fino a "
+          f"{BS.PCB_W + cresce[0]:.0f} mm in X o {BS.H_EFF + cresce[1]:.0f} mm in Y (morsetti compresi)")
+    cella = s("cella_18650")
+    c = cella.bounding_box()
+    estrazione = box(c.min.X, c.max.X, c.min.Y, c.max.Y, c.center().Z, 70)
+    libero("batteria estratta dal fronte senza smontare la scheda", estrazione,
+           [corpo] + [v.solido for v in a.voci if v.gruppo == "scheda"]
+           + [v.solido for v in a.voci if v.nome.startswith(("modulo_car", "modulo_ina", "fascetta"))])
+
+    # 4. tenuta: nessuna linea di vista verso l'interno con elevazione >= 0 (verticale = v)
+    su = lambda dirs: np.array([(x, z, y) for x, y, z in dirs])
+    ostacoli = [v.solido for v in a.voci if v.nome.startswith(("corpo", "coperchio", "piastra", "guarnizione", "cavo_J"))]
+    orig = np.array([(u, v, w) for u in (BS.U0 + 0.3, 20, 60, BS.U1 - 0.3) for v in (BS.V0 + 0.5, 0, 50, BS.V1 - 0.3)
+                     for w in (-5.0, 12.0, Q.base.w_bordo - 0.3)])
+    # punti dentro le borchie o i componenti non contano: si usano solo quelli nel vuoto
+    q = raggi_bloccati(ostacoli, orig, su(emisfero()))
+    esito(q == 1.0, f"interno e giunzione schermati da raggi con elevazione >= 0: {100 * q:.2f}%")
+    d = coperchio.distance_to(s("guarnizione"))
+    d2 = coperchio.distance_to(corpo)
+    esito(d < 0.01 and d2 < 0.01, f"coperchio in appoggio su cordino ({d:.2f}) e bordo del corpo ({d2:.2f})")
+
+    # 5. tetto: pioggia verticale, ombra, intercapedine
+    tetto = [s("tetto"), s("pannello"), s("fermo_pannello")]
+    orig = np.array([(u, BS.VE1 + BS.SK + 0.3, w) for u in np.linspace(BS.UE0, BS.UE1, 15)
+                     for w in np.linspace(Q.base.gonna_w0, BS.W_FRONTE, 5)])
+    q = raggi_bloccati(tetto, orig, np.array([(0.0, 1.0, 0.0)]))
+    esito(q >= 0.98, f"cima del contenitore coperta dalla pioggia verticale: {100 * q:.1f}%")
+    orig = np.array([(u, v, BS.W_FRONTE + 0.3) for u in np.linspace(BS.UE0, BS.UE1, 21) for v in np.linspace(BS.VE0, BS.VE1, 21)])
+    quote = {el: raggi_bloccati(tetto, orig, np.array([(0.0, math.sin(math.radians(el)), math.cos(math.radians(el)))]))
+             for el in (30, 45, 60)}
+    esito(quote[60] >= 0.9, "frontale in ombra col sole di fronte: " + ", ".join(f"{k} gradi {100 * v:.0f}%" for k, v in quote.items()))
+    freddi = [corpo, coperchio]
+    d = min(x.distance_to(y) for x in [s("tetto"), s("mensola_tetto"), s("pannello"), s("fermo_pannello")] for y in freddi)
+    esito(d >= B.margine_aria_tetto, f"intercapedine tetto-contenitore = {d:.1f} mm (la cella sta dentro il contenitore)")
+
+    # 6. antenna
+    ant = s("antenna_sma")
+    dp, db = ant.distance_to(s("palo")), ant.distance_to(cella)
+    esito(dp >= 40 and db >= 100, f"antenna verticale sul fondo: {dp:.0f} mm dal palo, {db:.0f} mm dalla cella")
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True, encoding="utf-8", errors="replace")
     inizio = t0 = time.time()
-    pezzi, assiemi, info = registro.costruisci_tutto()
+    # --solo nome[,nome]: solo quei gruppi, senza cancellare le altre uscite
+    solo = tuple(sys.argv[sys.argv.index("--solo") + 1].split(",")) if "--solo" in sys.argv else None
+    pezzi, assiemi, info = registro.costruisci_tutto(solo)
     print("Gruppi:", ", ".join(assiemi))
     for n, i in info.items():
         print(f"  {n}: {i}")
-    mesh = esporta(pezzi, assiemi)
+    mesh = esporta(pezzi, assiemi, pulisci=solo is None)
     print(f"  (costruzione ed esportazione: {time.time() - t0:.0f} s)")
     pool = esecutore()
     print(f"  processi per rotazioni e render: {processi()}")
+    solo = tuple(sys.argv[sys.argv.index("--solo") + 1].split(",")) if "--solo" in sys.argv else None
     for passo, argomenti in ((controlla_pezzi, (pezzi, mesh)), (controlla_pareti, (pezzi, mesh)),
                              (controlla_interferenze, (assiemi,)), (controlla_rotazione, (assiemi, pool)),
                              (controlla_bilanciamento, (assiemi,)), (controlla_acqua, (assiemi,)),
                              (controlla_montaggio, (assiemi,)),
-                             (controlla_centraggio, (assiemi,)), (controlla_costole, (assiemi,))):
+                             (controlla_centraggio, (assiemi,)), (controlla_costole, (assiemi,)), (controlla_base, (assiemi,))):
         t0 = time.time()
         passo(*argomenti)
         print(f"  ({time.time() - t0:.0f} s)")
@@ -388,7 +499,7 @@ def main():
         t0 = time.time()
         cartella = OUT / "render"
         cartella.mkdir(parents=True, exist_ok=True)
-        compiti = [(v[0], cartella) for v in viste.elenco(assiemi, pezzi)]
+        compiti = [(v[0], cartella, solo) for v in viste.elenco(assiemi, pezzi) if solo is None or not v[0].startswith("pezzi_")]
         fatti = list(pool.map(render_uno, compiti))
         print(f"\n[render] {len(fatti)} PNG in {cartella}")
         print(f"  ({time.time() - t0:.0f} s)")

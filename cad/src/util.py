@@ -1,6 +1,6 @@
 """Primitive e strutture dati comuni."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from build123d import (Align, Box, Cylinder, Cone, Plane, Polygon, Pos, RegularPolygon,
                        Rot, extrude, make_face, Polyline, revolve, Axis)
@@ -76,6 +76,7 @@ class Assieme:
     nome: str
     voci: list
     rotazione_completa: bool = False
+    contatti: set = field(default_factory=set)     # coppie che si toccano per costruzione
 
     def voce(self, nome):
         return next(v for v in self.voci if v.nome == nome)

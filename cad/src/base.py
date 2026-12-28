@@ -6,9 +6,9 @@ Montata sul palo: v verso l'alto, w verso il fronte (lontano dal palo).
 import math
 
 import yaml
-from build123d import Plane, RectangleRounded, Rot, Vector, extrude, import_step, Solid
+from build123d import Plane, Polyline, RectangleRounded, Solid, Vector, extrude, import_step, make_face
 
-from params import P, Q, ROOT
+from params import P, Q, ROOT  # noqa: E401
 from util import Assieme, Pezzo, Voce, box, cyl, cyl_x, cyl_y, prisma_xz, Pos
 from minuteria import PCB, OTTONE, acciaio, inserto
 import braccio as BR
@@ -18,20 +18,45 @@ MEC = yaml.safe_load((ROOT / "hardware" / "meccanica.yaml").read_text(encoding="
 STEP_PCB = ROOT / "hardware" / "fab" / "weatherstation.step"
 ASA = Q.densita.asa
 
-U0, U1 = B.interno_u
-V0, V1 = B.interno_v
+PCB_W, PCB_H = MEC["scheda"]["larghezza_x"], MEC["scheda"]["altezza_y"]
+# morsetti a vite (D-036): da meccanica.yaml se presenti, altrimenti fascia riservata sopra il bordo alto
+_MORS = MEC.get("morsetti")
+if _MORS:
+    H_EFF = max(PCB_H, max(m["ingombro"][3] for m in _MORS))
+    MORSETTI = [(m["ingombro"], m["z"]) for m in _MORS]
+else:
+    H_EFF = PCB_H + B.morsetti_fascia
+    MORSETTI = [([B.morsetti_u[0], PCB_H, B.morsetti_u[1], H_EFF], [0, B.morsetti_z])]
+U0, U1 = -B.margine_sx, PCB_W + B.margine_dx
+V0, V1 = -B.margine_sotto, H_EFF + B.morsetti_curva
 S = B.parete
 UE0, UE1, VE0, VE1 = U0 - S, U1 + S, V0 - S, V1 + S           # esterno del corpo
 W_FONDO = MEC["scheda"]["z"][0] - B.luce_sotto_pcb             # faccia interna della schiena
 W_DIETRO = W_FONDO - B.schiena_s
 W_BORDO, W_COP, W_FRONTE = B.w_bordo, B.w_coperchio, B.w_coperchio + B.coperchio_s
 SK = B.gonna_gioco + B.gonna_s                                  # ingombro della gonna oltre il corpo
-ASSE_PALO_U = B.palo_u
+ASSE_PALO_U = PCB_W / 2
 ASSE_PALO_W = W_DIETRO - BR.SELLA_X
 CORPO_COL = (215, 215, 205)
 
 JACK = MEC["prese_rj"]
 CAVI_U = [j["asse_x"] for j in JACK]
+ORECCHIE_V = [V0 + B.orecchie_dal_bordo, (V0 + V1) / 2, V1 - B.orecchie_dal_bordo]
+STAFFA_VITI_U = [-B.staffa_viti_fuori, PCB_W + B.staffa_viti_fuori]
+STAFFA_PIASTRA_U = [-B.staffa_piastra_fuori, PCB_W + B.staffa_piastra_fuori]
+APERTURA_U = [min(CAVI_U) - B.apertura_oltre[0], max(CAVI_U) + B.apertura_oltre[1]]
+PIASTRA_U = [APERTURA_U[0] - B.piastra_oltre, APERTURA_U[1] + B.piastra_oltre]
+PIASTRA_VITI_U = [APERTURA_U[0] - B.piastra_viti_oltre, APERTURA_U[1] + B.piastra_viti_oltre]
+GOCCIA_U = [PIASTRA_U[0] - B.goccia_oltre, PIASTRA_U[1] + B.goccia_oltre]
+PANNELLO_U = APERTURA_U[0] + B.cavo_pannello_oltre
+SMA_UW = (APERTURA_U[0] - B.sma_fuori, B.sma_w)
+SFIATO_UW = (PCB_W + B.sfiato_fuori, B.sfiato_w)
+MODULO_U0 = U0 + B.modulo_dal_fianco
+BATTERIA_U0 = PCB_W + B.batteria_fuori
+ALTO_COPERCHIO = VE1 + SK
+TETTO_V = ALTO_COPERCHIO + T.alto_sopra
+MENSOLA_V = ALTO_COPERCHIO + T.mensola_sopra
+PALO_V = (V0 - B.palo_oltre, TETTO_V + B.palo_oltre)
 
 
 # ------------------------------------------------------------------ primitive
@@ -68,7 +93,7 @@ def in_palo(solido, v0):
 def nel_tetto(solido):
     """Dalle coordinate del tetto (x = traverso, y = -pendenza, z = normale) a quelle della scheda."""
     a = math.radians(T.inclinazione)
-    piano = Plane(origin=(ASSE_PALO_U, T.v_alto, T.w_alto), x_dir=(1, 0, 0), z_dir=(0, math.cos(a), math.sin(a)))
+    piano = Plane(origin=(ASSE_PALO_U, TETTO_V, T.w_alto), x_dir=(1, 0, 0), z_dir=(0, math.cos(a), math.sin(a)))
     return piano * solido
 
 
@@ -78,18 +103,18 @@ def _fori_pcb():
 
 
 def _viti_staffa():
-    return [(u, v0 + B.sella_vite_v) for v0 in B.staffe_v for u in B.staffa_viti_u]
+    return [(u, v0 + B.sella_vite_v) for v0 in B.staffe_v for u in STAFFA_VITI_U]
 
 
 def _viti_piastra():
-    return [(u, w, i) for u in B.piastra_viti_u for i, w in enumerate(B.piastra_viti_w)]
+    return [(u, w, i) for u in PIASTRA_VITI_U for i, w in enumerate(B.piastra_viti_w)]
 
 
 def _moduli():
     """[(nome, u0, u1, v0, v1, altezza)] dei moduli sulla schiena (lato lungo lungo v)."""
     car, ina = P["caricatore"]["ingombro_mm"], P["moduli_mm"]["ina3221"]
-    return [("caricatore", B.modulo_u0, B.modulo_u0 + car[1], B.caricatore_v0, B.caricatore_v0 + car[0], car[2]),
-            ("ina3221", B.modulo_u0, B.modulo_u0 + ina["p"], B.ina_v0, B.ina_v0 + ina["l"], ina["h"])]
+    return [("caricatore", MODULO_U0, MODULO_U0 + car[1], B.caricatore_v0, B.caricatore_v0 + car[0], car[2]),
+            ("ina3221", MODULO_U0, MODULO_U0 + ina["p"], B.ina_v0, B.ina_v0 + ina["l"], ina["h"])]
 
 
 def _w_modulo():
@@ -111,7 +136,7 @@ def _batteria_w():
 def _viti_batteria():
     du, dv, _ = B.porta_dim
     vc = B.batteria_v0 + dv / 2
-    return [(B.batteria_u0 + du / 2, vc + s * B.porta_interasse / 2) for s in (-1, 1)]
+    return [(BATTERIA_U0 + du / 2, vc + s * B.porta_interasse / 2) for s in (-1, 1)]
 
 
 def corpo():
@@ -148,16 +173,16 @@ def corpo():
     for u, w, _ in _viti_piastra():
         s += cyl_v(B.colonna_d / 2, V0 - 0.1, V0 + B.fondo_rinforzo, u, w)
         s -= cyl_v(V.inserto_m3_foro / 2, VE0 - 1, VE0 + V.inserto_m3_prof, u, w)
-    s -= box(B.apertura_u[0], B.apertura_u[1], VE0 - 1, V0 + 1, B.apertura_w[0], B.apertura_w[1])
+    s -= box(APERTURA_U[0], APERTURA_U[1], VE0 - 1, V0 + 1, B.apertura_w[0], B.apertura_w[1])
     # gocciolatoio attorno alla piastra
-    gu0, gu1, gw1, gs, gh = B.goccia_u[0], B.goccia_u[1], B.goccia_w, B.goccia_s, B.goccia_h
+    gu0, gu1, gw1, gs, gh = GOCCIA_U[0], GOCCIA_U[1], B.goccia_w, B.goccia_s, B.goccia_h
     cornice = box(gu0, gu1, VE0 - gh, VE0 + 0.1, W_DIETRO, gw1)
     cornice -= box(gu0 + gs, gu1 - gs, VE0 - gh - 1, VE0 + 1, W_DIETRO + gs, gw1 - gs)
     s += cornice
     # antenna SMA e sfiato
-    au, aw = B.sma_uw
+    au, aw = SMA_UW
     s -= cyl_v(B.sma_foro / 2, VE0 - 1, V0 + 1, au, aw)
-    su, sw = B.sfiato_uw
+    su, sw = SFIATO_UW
     s += cyl_v(B.sfiato_d / 2, V0 - 0.1, V0 + B.sfiato_h, su, sw)
     s -= cyl_v(B.sfiato_foro / 2, VE0 - 1, V0 + B.sfiato_h + 1, su, sw)
     # gola del cordino
@@ -165,7 +190,7 @@ def corpo():
     s -= anello_tondo(m - gw, m + gw, W_BORDO - B.gola_p, W_BORDO + 1)
     # orecchie laterali con inserto, smussate sotto per stampare senza supporti
     for seg, ue in ((-1, UE0), (1, UE1)):
-        for v in B.orecchie_v:
+        for v in ORECCHIE_V:
             l, hw = B.orecchia_l, B.orecchia_w / 2
             w1 = B.orecchia_top
             w0 = w1 - B.orecchia_s
@@ -187,15 +212,15 @@ def coperchio():
     s = tondo(UE0, UE1, VE0, VE1, r, W_BORDO, W_FRONTE)
     s -= tondo(U0, U1, V0, V1, B.raggio_angoli, W_BORDO - 1, W_COP)
     # gonna su tetto e fianchi (labirinto); il fondo resta libero perché l'acqua non ristagni
-    fuori = tondo(UE0 - SK, UE1 + SK, VE0 - B.naso_h, VE1 + SK, r + SK, B.gonna_w0, W_FRONTE)
+    fuori = tondo(UE0 - SK, UE1 + SK, VE0 - 30, VE1 + SK, r + SK, B.gonna_w0, W_FRONTE)     # fianchi diritti fino in fondo
     dentro = tondo(UE0 - B.gonna_gioco, UE1 + B.gonna_gioco, VE0 - 30, VE1 + B.gonna_gioco, r + B.gonna_gioco,
                    B.gonna_w0 - 1, W_COP)
     gonna = fuori - dentro - tondo(UE0, UE1, VE0, VE1, r, W_COP - 0.1, W_FRONTE + 1)
-    gonna -= box(UE0 - 30, UE1 + 30, VE0 - 40, VE0 + B.gonna_fine_v, B.gonna_w0 - 1, W_COP)
+    gonna -= box(UE0 - 30, UE1 + 30, VE0 - 40, VE0 + B.gonna_fine_v, B.gonna_w0 - 1, W_FRONTE + 1)
     s += gonna
     # orecchie con foro, smussate verso il fronte (il coperchio si stampa a faccia in giù)
     for seg, ue in ((-1, UE0), (1, UE1)):
-        for v in B.orecchie_v:
+        for v in ORECCHIE_V:
             hw = B.orecchia_w / 2
             w0 = B.orecchia_top + B.orecchia_luce
             w1 = w0 + B.linguetta_s
@@ -214,10 +239,10 @@ def piastra(meta):
     wm = B.cavo_w
     z0, z1 = (w0, wm) if meta == 0 else (wm, w1)
     v0, v1 = VE0 - B.piastra_s, VE0
-    s = box(B.piastra_u[0], B.piastra_u[1], v0, v1, z0, z1)
+    s = box(PIASTRA_U[0], PIASTRA_U[1], v0, v1, z0, z1)
     for u in CAVI_U:
         s -= cyl_v((B.cavo_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, u, wm)
-    s -= cyl_v((B.cavo_pannello_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, B.cavo_pannello_u, wm)
+    s -= cyl_v((B.cavo_pannello_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, PANNELLO_U, wm)
     for u, w, i in _viti_piastra():
         if i == meta:
             s -= cyl_v(V.m3_foro_passante / 2, v0 - 1, v1 + 1, u, w)
@@ -239,9 +264,9 @@ def staffa_base():
     """Mezza sella con piastra: si avvita alla schiena dal lato palo, poi si chiude col cavallotto."""
     s = in_palo(BR.sella(1), 0)
     w0 = W_DIETRO - B.staffa_s
-    s += box(B.staffa_piastra_u[0], B.staffa_piastra_u[1], 0, Q.braccio.sella_h, w0, W_DIETRO) \
+    s += box(STAFFA_PIASTRA_U[0], STAFFA_PIASTRA_U[1], 0, Q.braccio.sella_h, w0, W_DIETRO) \
         - cyl_v(BR.R_PALO + TOL.accoppiamento, -1, Q.braccio.sella_h + 1, ASSE_PALO_U, ASSE_PALO_W)
-    for u in B.staffa_viti_u:
+    for u in STAFFA_VITI_U:
         s -= cyl_w(V.m3_foro_passante / 2, w0 - 1, W_DIETRO + 1, u, B.sella_vite_v)
         s -= cyl_w(V.m3_testa_d / 2 + 0.4, w0 - 1, w0 + B.staffa_lamatura, u, B.sella_vite_v)
     return s
@@ -290,7 +315,8 @@ def fermo_pannello():
     z0, z1, z2 = T.spessore, T.spessore + sp + T.gioco, T.spessore + sp + T.gioco + T.labbro_s
     x = hx - T.fermo_gioco_x
     s = box(-x, x, -T.pannello_s0 + T.gioco, -T.fermo_top, z0, z2)
-    s += box(-x, x, -T.pannello_s0 - T.labbro, -T.pannello_s0 + T.gioco, z1, z2)
+    xl = hx + T.gioco - T.labbro - T.fermo_gioco_x      # il labbro passa fra i labbri delle guide
+    s += box(-xl, xl, -T.pannello_s0 - T.labbro, -T.pannello_s0 + T.gioco, z1, z2)
     for xf in T.fermo_x:
         s -= cyl(V.m3_foro_pilota / 2, z0 - 1, z0 + T.fermo_pilota_p, xf, -T.fermo_s)
     return s
@@ -303,10 +329,10 @@ def pannello():
 
 def mensola_tetto():
     """Sella alta col piano inclinato che regge il tetto. Non tocca il contenitore."""
-    s = in_palo(BR.sella(1), T.mensola_v)
+    s = in_palo(BR.sella(1), MENSOLA_V)
     wd = ASSE_PALO_W + BR.SELLA_X
     ux0, ux1 = ASSE_PALO_U - T.mensola_w / 2, ASSE_PALO_U + T.mensola_w / 2
-    palo = cyl_v(BR.R_PALO + TOL.accoppiamento, T.mensola_v - 1, T.v_alto, ASSE_PALO_U, ASSE_PALO_W)
+    palo = cyl_v(BR.R_PALO + TOL.accoppiamento, MENSOLA_V - 1, TETTO_V, ASSE_PALO_U, ASSE_PALO_W)
     rampa = nel_tetto(box(-T.mensola_w / 2, T.mensola_w / 2, -T.rampa_s[1], -T.rampa_s[0], -T.rampa_n, 0))
     for x, y in _viti_tetto():
         rampa -= nel_tetto(cyl(V.inserto_m3_foro / 2, -V.inserto_m3_prof, 1, x, y))
@@ -316,18 +342,16 @@ def mensola_tetto():
     n = T.rampa_n - 0.5
 
     def sotto(sl):
-        return (T.w_alto + sl * math.cos(a) - n * math.sin(a), T.v_alto - sl * math.sin(a) - n * math.cos(a))
+        return (T.w_alto + sl * math.cos(a) - n * math.sin(a), TETTO_V - sl * math.sin(a) - n * math.cos(a))
 
     w_alt, v_alt = sotto(T.rampa_s[0])
     w_bas, v_bas = sotto(T.rampa_s[1])
     wp = wd - T.mensola_s
-    profilo = [(wp, T.mensola_v), (w_bas, T.mensola_v), (w_bas, v_bas), (w_alt, v_alt), (wp, v_alt)]
+    profilo = [(wp, MENSOLA_V), (w_bas, MENSOLA_V), (w_bas, v_bas), (w_alt, v_alt), (wp, v_alt)]
     for u0 in (ux0, ux1 - T.fianco_s):
-        faccia = Solid.make_box(1, 1, 1)      # segnaposto sostituito sotto
-        from build123d import make_face, Polyline
         faccia = make_face(Polyline(*[(u0, v, w) for w, v in profilo], close=True))
         s += extrude(faccia, amount=T.fianco_s, dir=(1, 0, 0))
-    schiena = box(ux0, ux1, T.mensola_v, v_alt, wp, wd) - palo
+    schiena = box(ux0, ux1, MENSOLA_V, v_alt, wp, wd) - palo
     s += schiena + rampa
     return s
 
@@ -338,9 +362,41 @@ def _ingombro(q, z, nome, colore, gruppo="scheda"):
     return Voce(nome, box(u0, u1, v0, v1, z[0], z[1]), colore, 2.0, gruppo)
 
 
+def taglio_reofori():
+    return MEC["scheda"]["z"][0] - MEC["lato_saldature"]["sporgenza_reofori"]
+
+
+def scheda_step():
+    """Solidi dello STEP traslati, senza rifilatura (per i controlli di posizionamento)."""
+    solidi = import_step(str(STEP_PCB)).solids()
+    lastra = max(solidi, key=lambda s: s.bounding_box().size.X * s.bounding_box().size.Y)
+    dz = -lastra.bounding_box().max.Z
+    return [Pos(0, 0, dz) * s for s in solidi], Pos(0, 0, dz) * lastra
+
+
+def _lora_uv():
+    z = MEC["radio_lora"]["zona_senza_rame"]
+    return z[0] + 0.5, z[1] + 1
+
+
+def voci_morsetti():
+    return [_ingombro(q, z, f"morsetti_{i}", (60, 150, 90)) for i, (q, z) in enumerate(MORSETTI)]
+
+
 def voci_scheda():
     """Scheda dallo STEP più gli ingombri che lo STEP non contiene."""
-    v = [Voce(f"pcb_{i}", s, PCB, 2.0, "scheda") for i, s in enumerate(import_step(str(STEP_PCB)).solids())]
+    # lo STEP ha lo zero sulla faccia inferiore: si porta la faccia superiore del laminato a w = 0
+    solidi = import_step(str(STEP_PCB)).solids()
+    lastra = max(solidi, key=lambda s: s.bounding_box().size.X * s.bounding_box().size.Y)
+    dz = -lastra.bounding_box().max.Z
+    # i modelli 3D hanno i reofori interi: si rifilano alla sporgenza dichiarata
+    taglio = box(-10, PCB_W + 10, -10, PCB_H + 10, -60, taglio_reofori())
+    v = []
+    for i, s in enumerate(solidi):
+        s = Pos(0, 0, dz) * s
+        if s.bounding_box().min.Z < taglio_reofori() - 0.05:
+            s = s - taglio
+        v.append(Voce(f"pcb_{i}", s, PCB, 2.0, "scheda"))
     for j in JACK:
         v.append(_ingombro(j["ingombro"], j["z"], f"presa_{j['nome']}", (60, 60, 65)))
     d = MEC["devkit"]
@@ -351,7 +407,7 @@ def voci_scheda():
              u["asse_y"] + u["larghezza_y"] / 2]
         v.append(_ingombro(q, [u["asse_z"] - u["altezza_z"] / 2, u["asse_z"] + u["altezza_z"] / 2], f"usb_{k}",
                            (170, 175, 180)))
-    lu, lv = B.lora_uv
+    lu, lv = _lora_uv()
     lx, ly, lz = P["lora"]["ingombro_modulo_mm"]
     zt = MEC["radio_lora"]["modulo"]["z_max"]
     v.append(_ingombro([lu, lv, lu + lx, lv + ly], [zt - lz, zt], "modulo_lora", (40, 90, 160)))
@@ -382,18 +438,42 @@ def tubo(punti, d):
 
 
 def percorsi_cavi():
-    """{nome: (diametro, punti, elementi che il cavo può toccare perché ci arriva)}"""
+    """{nome: (diametro, punti, elementi che il cavo tocca perché ci arriva)}.
+
+    Tutti i cavi di potenza arrivano ai morsetti sul bordo alto della scheda (D-036);
+    da fuori entrano solo il pannello e i cavi dei sensori.
+    """
     fine = VE0 - B.cavo_coda
     out = {}
     for j in JACK:
         u = j["asse_x"]
         out[f"cavo_{j['nome']}"] = (B.cavo_d - B.cavo_schiaccia, [(u, -B.plug_fuori, B.cavo_w), (u, fine, B.cavo_w)],
                                     [f"spina_{j['nome']}"])
-    for nome, r in B.cavi.items():
-        pts = [tuple(p) for p in r["punti"]]
-        if r.get("esce"):
-            pts = [(pts[0][0], fine, pts[0][2])] + pts
-        out[f"cavo_{nome}"] = (r["d"], pts, r.get("arriva", []))
+    cu, basso, h = B.corsia_u, V0 + 6, H_EFF
+    mors = [f"morsetti_{i}" for i in range(len(MORSETTI))]
+    u0m, u1m = MORSETTI[0][0][0], MORSETTI[0][0][2]
+    poli = [u0m + (u1m - u0m) * k for k in (0.06, 0.3, 0.62, 0.86)]    # arrivo dei quattro fasci
+    mod = {m[0]: m for m in _moduli()}
+    v_car = (mod["caricatore"][3] + mod["caricatore"][4]) / 2
+    v_ina = (mod["ina3221"][3] + mod["ina3221"][4]) / 2
+    wc = _batteria_w()[1]
+    out["cavo_pannello"] = (B.cavo_pannello_d - B.cavo_schiaccia,
+                            [(PANNELLO_U, fine, B.cavo_w), (PANNELLO_U, V0 + 5, B.cavo_w), (cu, V0 + 10, 19),
+                             (cu, h + 4, 19), (poli[0], h + 4, 8), (poli[0], h, 8)], mors)
+    out["cavo_caricatore"] = (B.cavo_potenza_d, [(mod["caricatore"][2], v_car, 2), (cu, v_car, 2), (cu, h + 7, 2),
+                                                 (poli[1], h + 7, 8), (poli[1], h, 8)],
+                              mors + ["modulo_caricatore"])
+    out["cavo_ina3221"] = (B.cavo_ina_d, [(mod["ina3221"][2], v_ina, 6), (cu, v_ina, 10), (cu, h + 11, 10),
+                                          (poli[2], h + 11, 8), (poli[2], h, 8)], mors + ["modulo_ina3221"])
+    ub = BATTERIA_U0 + B.porta_dim[0] / 2
+    vb = B.batteria_v0 + 2
+    out["cavo_batteria"] = (B.cavo_potenza_d, [(ub, vb, wc), (ub, basso, -3), (cu, basso, -3), (cu, basso + 6, 15),
+                                               (cu, h + 15, 15), (poli[3], h + 15, 8), (poli[3], h, 8)],
+                            mors + ["portabatteria", "cella_18650"])
+    lu, lv = _lora_uv()
+    su, sw = SMA_UW
+    out["cavo_antenna"] = (B.cavo_antenna_d, [(lu, lv + 14, 16), (-4, lv + 22, 20), (-20, lv + 18, 20), (su, lv, 21),
+                                              (su, V0 + 12, 18), (su, V0 + 2.5, sw)], ["modulo_lora", "antenna_sma"])
     return out
 
 
@@ -404,7 +484,7 @@ def voci_interne():
         v.append(Voce(f"modulo_{nome}", box(u0, u1, v0, v1, _w_modulo(), _w_modulo() + h), PCB, 2.0, "comprato"))
     du, dv, dw = B.porta_dim
     w0, wc = _batteria_w()
-    ub, vb = B.batteria_u0, B.batteria_v0
+    ub, vb = BATTERIA_U0, B.batteria_v0
     porta = box(ub, ub + du, vb, vb + dv, w0, w0 + dw)
     porta -= cyl_v(B.cella_d / 2 + 0.3, vb + (dv - B.cella_l) / 2, vb + (dv + B.cella_l) / 2, ub + du / 2, wc)
     porta -= box(ub + du / 2 - B.cella_d / 2 - 0.3, ub + du / 2 + B.cella_d / 2 + 0.3,
@@ -415,7 +495,7 @@ def voci_interne():
     v.append(Voce("portabatteria", porta, (50, 50, 55), 1.2, "comprato"))
     v.append(Voce("cella_18650", cyl_v(B.cella_d / 2, vb + (dv - B.cella_l) / 2, vb + (dv + B.cella_l) / 2,
                                        ub + du / 2, wc), (60, 140, 200), 2.5, "comprato"))
-    au, aw = B.sma_uw
+    au, aw = SMA_UW
     ant = cyl_v(B.antenna_d / 2, VE0 - B.antenna_l, VE0 - 0.05, au, aw) + \
         cyl_v(B.sma_foro / 2 - 0.05, VE0 - 0.1, V0, au, aw) + cyl_v(B.sma_dado_d / 2, V0, V0 + B.sma_dado_h, au, aw)
     v.append(Voce("antenna_sma", ant, (25, 25, 25), 1.5, "comprato"))
@@ -440,7 +520,7 @@ def voci_viteria():
         v.append(acciaio(f"vite_M3x8_palo_{i}", cyl_w(V.m3_testa_d / 2, wt - V.m3_testa_h, wt, u, vv)
                          + cyl_w(V.m3_foro_pilota / 2, wt, wt + V.m3_vite_l, u, vv)))
     for seg, ue in ((-1, UE0), (1, UE1)):
-        for k, vv in enumerate(B.orecchie_v):
+        for k, vv in enumerate(ORECCHIE_V):
             u = ue + seg * B.vite_orecchia
             wt = B.orecchia_top + B.orecchia_luce + B.linguetta_s
             v.append(acciaio(f"vite_M3x10_coperchio_{'sd'[seg > 0]}{k}",
@@ -470,7 +550,7 @@ def voci_esterne():
         v.append(Voce(f"staffa_base_{i}", Pos(0, v0, 0) * staffa_base(), (90, 95, 100), ASA, stampato=True))
         v.append(Voce(f"cavallotto_{i}", in_palo(BR.cavallotto(), v0), (120, 125, 130), ASA, stampato=True))
     v.append(Voce("mensola_tetto", mensola_tetto(), (90, 95, 100), ASA, stampato=True))
-    v.append(Voce("cavallotto_tetto", in_palo(BR.cavallotto(), T.mensola_v), (120, 125, 130), ASA, stampato=True))
+    v.append(Voce("cavallotto_tetto", in_palo(BR.cavallotto(), MENSOLA_V), (120, 125, 130), ASA, stampato=True))
     v.append(Voce("tetto", nel_tetto(tetto()), (232, 232, 225), ASA, stampato=True))
     v.append(Voce("fermo_pannello", nel_tetto(fermo_pannello()), (240, 170, 60), ASA, stampato=True))
     v.append(Voce("pannello", nel_tetto(pannello()), (40, 50, 90), 2.5, "comprato"))
@@ -481,8 +561,8 @@ def voci_esterne():
     for i, x in enumerate(T.fermo_x):
         z = T.fermo_lamatura
         v.append(acciaio(f"vite_M3x8_fermo_{i}", nel_tetto(cyl(V.m3_testa_d / 2, z - V.m3_testa_h, z, x, -T.fermo_s)
-                                                          + cyl(V.m3_foro_pilota / 2, z, z + V.m3_vite_l, x, -T.fermo_s))))
-    v.append(Voce("palo", cyl_v(BR.R_PALO, B.palo_v[0], B.palo_v[1], ASSE_PALO_U, ASSE_PALO_W), (160, 160, 150), 2.7,
+                                                          + cyl(V.m3_foro_pilota / 2, z, z + T.vite_fermo_l, x, -T.fermo_s))))
+    v.append(Voce("palo", cyl_v(BR.R_PALO, PALO_V[0], PALO_V[1], ASSE_PALO_U, ASSE_PALO_W), (160, 160, 150), 2.7,
                   "comprato"))
     return v
 
@@ -498,7 +578,7 @@ def costruisci():
             Voce("piastra_b", pb, (200, 140, 50), ASA, stampato=True),
             Voce("fascetta_caricatore", fc, (240, 170, 60), ASA, stampato=True),
             Voce("fascetta_ina3221", fi, (240, 170, 60), ASA, stampato=True)]
-    voci += voci_scheda() + voci_interne() + voci_viteria() + voci_esterne()
+    voci += voci_scheda() + voci_morsetti() + voci_interne() + voci_viteria() + voci_esterne()
     pezzi = [Pezzo("base_corpo", c, 1),
              Pezzo("base_coperchio", cp, 1, "ASA", (180, 0, 0)),
              Pezzo("passacavi_posteriore", pa, 1, "ASA", (90, 0, 0)),
@@ -510,7 +590,9 @@ def costruisci():
              Pezzo("tetto", tetto(), 1),
              Pezzo("fermo_pannello", fermo_pannello(), 1),
              BR.pezzi()[1]]
-    pezzi[-1].qta = 6            # 2 bracci, 1 schermo, 2 base, 1 tetto
+    pezzi[-1].qta = 3            # 2 per la base, 1 per il tetto (registro.py somma quelli dei sensori)
     info = {"esterno_mm": [round(UE1 - UE0 + 2 * B.orecchia_l, 1), round(VE1 - VE0 + SK, 1), round(W_FRONTE - W_DIETRO, 1)],
-            "cordino_mm": round(2 * (U1 - U0 + V1 - V0 + 2 * S))}
-    return pezzi, Assieme("base", voci), info
+            "cordino_mm": round(2 * (U1 - U0 + V1 - V0 + 2 * S)),
+            "scheda_mm": [PCB_W, PCB_H], "morsetti": "da meccanica.yaml" if _MORS else "fascia riservata"}
+    contatti = {frozenset((c, e)) for c, (_, _, ee) in percorsi_cavi().items() for e in ee}
+    return pezzi, Assieme("base", voci, contatti=contatti), info

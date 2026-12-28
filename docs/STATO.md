@@ -23,7 +23,7 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Fase 3: PCB | pcb-engineer | `hardware/` | in corso: morsetti a vite per la potenza (D-036, richiesta utente) e correzioni della verifica su `349aac3` (sagoma XH di J17, `docs/PRIMA-DI-ORDINARE.md`, N1-N5); poi verifica completa. NON ordinare |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (76 controlli); verificatore insieme alla base |
 | Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | seconda verifica su `a9d912c` FAIL: B4 radio accesa dopo guasti ripetuti, B5 configurazione non riletta; correzioni in corso |
-| Fase 4b: CAD base | cad-engineer | `cad/` | in corso in forma parametrica; quote definitive solo dopo la nuova `hardware/meccanica.yaml` (D-036) |
+| Fase 4b: CAD base | cad-engineer | `cad/` | parte indipendente dalla scheda pronta (`check.py --solo base --no-render` verde secondo l'agente); in attesa della nuova `hardware/meccanica.yaml`, poi check completo e render. Limite PCB: circa 113x130 mm, morsetti sul bordo alto |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
 | Strumento | Percorso |

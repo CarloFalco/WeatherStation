@@ -39,6 +39,9 @@ def elenco(assiemi, pezzi):
 
     for nome, a in assiemi.items():
         v = a.voci
+        if nome == "base":
+            _viste_base(r, v)
+            continue
         r(f"{nome}_assieme", lambda v=v: _og(v), -65, 22)
     for nome in ("direzione_vento", "anemometro"):
         if nome not in assiemi:
@@ -82,6 +85,42 @@ def elenco(assiemi, pezzi):
         r(f"pezzi_stampa_{pagina // 7 + 1}", lambda gruppo=nomi[pagina:pagina + 7]: _affiancati(pezzi, gruppo),
           -90, 40, 1600)
     return fatti
+
+
+def _mondo(voci, senza=(), solo=()):
+    """La base è modellata nelle coordinate della scheda: qui v diventa la verticale."""
+    out = []
+    for x in voci:
+        if (senza and x.nome.startswith(tuple(senza))) or (solo and not x.nome.startswith(tuple(solo))):
+            continue
+        out.append((Rot(90, 0, 0) * x.solido, x.colore))
+    return out
+
+
+def _viste_base(r, v):
+    tetto = ("tetto", "fermo", "pannello", "mensola", "cavallotto", "palo", "vite_M3x8_tetto", "vite_M3x8_fermo")
+    chiuso = ("coperchio", "vite_M3x10")
+    r("base_assieme", lambda v=v: _mondo(v), -55, 18)
+    r("base_assieme_retro", lambda v=v: _mondo(v), 130, 20)
+    r("base_lato", lambda v=v: _mondo(v), 0, 0)
+    r("base_contenitore", lambda v=v: _mondo(v, senza=tetto), -65, 15, 1300)
+    r("base_aperta_fronte", lambda v=v: _mondo(v, senza=tetto + chiuso), -90, 0, 1600)
+    r("base_aperta_iso", lambda v=v: _mondo(v, senza=tetto + chiuso), -55, 25, 1600)
+    r("base_corpo_vuoto", lambda v=v: _mondo(v, solo=("corpo", "guarnizione")), -70, 25, 1100)
+    r("base_coperchio_interno", lambda v=v: _mondo(v, solo=("coperchio",)), 75, 15, 1100)
+    r("base_sotto", lambda v=v: _mondo(v, senza=tetto + ("antenna",)), -75, -55, 1300)
+    r("base_passacavi", lambda v=v: _mondo(v, solo=("piastra", "cavo_J", "vite_M3x8_piastra")), -70, 35, 1100)
+    r("base_tetto_sopra", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x8_fermo")), -60, 45, 1100)
+    r("base_tetto_sotto", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x8_fermo")), -60, -35, 1100)
+
+    def taglio(u):
+        return lambda v=v: [(s, c) for s, c in ((x.solido - box(u, 400, -400, 400, -400, 400), x.colore) for x in v
+                                                if not x.nome.startswith("pcb_"))
+                            if s is not None and s.solids()]
+
+    for nome, u in (("base_sezione_prese", 42.25), ("base_sezione_batteria", 121.0)):
+        f = taglio(u)
+        r(nome, lambda f=f: [(Rot(90, 0, 0) * s, c) for s, c in f()], 0, 0)
 
 
 def _dima():

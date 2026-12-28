@@ -1,7 +1,7 @@
-# Stampa e montaggio (parti sensori)
+# Stampa e montaggio
 
 Stato: **progettato / verificato-software** (`python cad/check.py`). Nessun pezzo è stato stampato o provato.
-Base stazione (parte A): non ancora progettata (serve `hardware/meccanica.yaml`). Pluviometro: `produci: false`.
+Parti sensori e base stazione (sezione "Base stazione" in fondo). Pluviometro: `produci: false`.
 
 STL/3MF in `cad/out/` sono già orientati come da tabella (faccia di appoggio a z = 0).
 Base comune: ugello 0,4, strato 0,2 mm, 4 perimetri, 5 strati sopra/sotto. ASA con piano caldo, camera chiusa e brim sui pezzi alti.
@@ -26,7 +26,7 @@ Base comune: ugello 0,4, strato 0,2 mm, 4 perimetri, 5 strati sopra/sotto. ASA c
 | `braccio_coppa` | 3 | ASA | bordo coppa e braccio in basso | di norma no; interni solo se la cima della coppa cede | **100%** | stampare i 3 insieme, stesso filamento |
 | `fermareed` | 1 | ASA | di piatto | no | 100% | |
 | `braccio` | 2 | ASA | faccia inferiore (canale cavo sul piatto) | no | 40%, 5 perimetri | 212 x 72 mm |
-| `cavallotto_palo` | 3 | ASA | in piedi | no | 60% | 2 per i bracci, 1 per la staffa schermo |
+| `cavallotto_palo` | 6 | ASA | in piedi | no | 60% | 2 bracci, 1 schermo, 2 base, 1 tetto |
 | `schermo_tetto` | 1 | ASA bianco | capovolto | no | 100% | |
 | `schermo_piatto` | 5 | ASA bianco | capovolto | no | 100% | |
 | `schermo_base` | 1 | ASA | di piatto, colonna in alto | no | 100% | |
@@ -53,7 +53,7 @@ Il nylon-CF non serve: nessun pezzo è abbastanza sollecitato.
 | Vite M3x8 A2 (ISO 4762) | 6 coperchi + 2 banderuola + 3 coppe = 11 | |
 | Vite autofilettante M2.5x8 | 2 | telaio del modulo AS5600, dal basso |
 | Vite autofilettante M2.5x5 | 2 | fermareed |
-| Vite M5x70 A2 + dado M5 | 12 + 12 | 3 attacchi a palo |
+| Vite M5x70 A2 + dado M5 | 24 + 24 | 6 attacchi a palo (sensori e base) |
 | Vite M4x20 A2 + dado M4 | 2 + 2 | collari dei bracci |
 | Inserto a caldo M4 | 3 | tetto schermo |
 | Barra filettata M4 A2 da 86 mm, dado M4, rondella | 3 + 3 + 3 | tiranti schermo |
@@ -119,3 +119,70 @@ Non è verificato che il reed dia un solo impulso per passaggio: controllarlo co
 - Prova di stampa: sede 608 (22,15 mm), inserti, fori pilota. Regolare `cad/quote_cad.yaml`.
 - Misurare modulo AS5600 (dimensioni, posizione del chip), modulo BME280, sonda, diametro palo, reed.
 - Tutte le voci con terzo campo `true` in `cad/quote_cad.yaml` e i parametri `da_confermare` di `config/parametri.yaml`.
+
+# Base stazione
+
+Stato: **progettato / verificato-software** (`check.py`, sezione `[base]`). Niente stampato, niente provato all'acqua.
+
+## Pezzi
+
+| Pezzo | Qtà | Materiale | Appoggio sul piatto | Supporti | Riempimento | Note |
+|-------|-----|-----------|---------------------|----------|-------------|------|
+| `base_corpo` | 1 | ASA | schiena in basso | **sì**: apertura passacavi (ponte di 101 mm) e sotto il bordo del gocciolatoio | 30%, 5 perimetri | 207 x 188 mm, brim e camera chiusa |
+| `base_coperchio` | 1 | ASA | faccia esterna in basso | no | 100% sul bordo, 5 perimetri | |
+| `passacavi_posteriore`, `passacavi_anteriore` | 1+1 | ASA | di piatto | no | 100% | |
+| `fascetta_caricatore`, `fascetta_ina3221` | 1+1 | PETG | di piatto | no | 100% | |
+| `staffa_base` | 2 | ASA | in piedi (asse palo verticale) | no | 50%, 5 perimetri | |
+| `mensola_tetto` | 1 | ASA | in piedi, base piatta in basso | no | 50%, 5 perimetri | |
+| `tetto` | 1 | ASA bianco | di piatto, guide in alto | no | 40%, 5 perimetri | 200 x 190 mm |
+| `fermo_pannello` | 1 | ASA | di piatto | no | 100% | |
+| `cavallotto_palo` | 3 dei 6 | ASA | in piedi | no | 60% | |
+
+## Viteria e componenti
+
+| Componente | Qtà | Uso |
+|------------|-----|-----|
+| Inserto a caldo M3 (<= 5,7 mm) | 22 | 4 scheda, 4 staffe a palo, 6 orecchie, 4 passacavi, 4 mensola |
+| Vite M3x6 A2 | 4 + 2 | scheda; fermo pannello (autofilettanti) |
+| Vite M3x8 A2 | 4 + 4 + 4 | staffe sulla schiena, passacavi, tetto su mensola |
+| Vite M3x10 A2 | 6 | coperchio |
+| Autofilettante M2.5x6 / M2.5x8 | 2 / 4 | portabatteria / fascette |
+| M5x70 A2 + dado | 12 + 12 | 3 attacchi a palo della base |
+| Cordino in gomma d 2 mm | circa 75 cm | guarnizione (in alternativa anello in TPU) |
+| Portabatteria 18650 singolo, cella protetta | 1 + 1 | |
+| Modulo caricatore CN3791, modulo INA3221 | 1 + 1 | |
+| Pigtail SMA a paratia + stilo 868 MHz | 1 + 1 | sul fondo |
+| Membrana adesiva ePTFE (sfiato), silicone neutro | 1 | |
+
+## Montaggio
+
+1. Inserti a caldo nel corpo (4 colonnine scheda, 4 sulla schiena da fuori, 6 orecchie, 4 nel fondo) e nella mensola.
+2. Staffe a palo sulla schiena (M3x8, fori ciechi: la schiena non si fora).
+3. **Rifilare i reofori sul lato saldature a 2,5 mm**, in particolare quelli di Q1: nel modello 3D sporgono 8 mm e toccherebbero la schiena.
+4. Scheda sulle colonnine (M3x6). Portabatteria, moduli nelle sponde, fascette.
+5. SMA sul fondo col dado all'interno; membrana sul camino dello sfiato.
+6. Cavi: passare le spine RJ già crimpate dall'apertura del fondo (piastra tolta), innestarle, poi il cavo del pannello e i fili dei moduli nei morsetti. Chiudere le due metà del passacavi attorno ai cavi (M3x8 da sotto), silicone nei fori. Fare un'ansa di gocciolamento sotto il contenitore.
+7. Cordino nella gola (giunzione in basso o di lato, non in alto), coperchio, 6 M3x10 dal fronte a mano, in croce.
+8. Su palo: cavallotti (M5x70). Mensola e tetto sopra, orientati a sud: fra tetto e coperchio almeno 15 mm, senza toccarsi. Il contenitore può avere un orientamento diverso dal tetto.
+9. Pannello dall'alto nelle guide, cavo nell'asola, `fermo_pannello` avvitato da **sotto** il tetto.
+
+## Cablaggio (percorsi)
+
+Tutti i cavi di potenza arrivano ai morsetti a vite sul bordo alto della scheda (D-036); salgono nella corsia fra moduli e scheda e si serrano con un cacciavite dal fronte. Da fuori entrano solo il cavo del pannello e i sensori.
+
+- Pannello: dal fondo (foro a sinistra delle prese) ai morsetti.
+- CN3791 (ingresso e uscita): dal modulo ai morsetti.
+- INA3221 (6 fili, CH1-CH3): dal modulo ai morsetti; il cavo RJ va in J12.
+- Portabatteria: corsia in basso, poi su fino ai morsetti.
+- Antenna: modulo LoRa -> pigtail lungo il fianco sinistro -> SMA sul fondo, lontano dalla batteria.
+
+I negativi di pannello, caricatore e batteria vanno ai morsetti del negativo batteria, **mai** al GND della scheda (D-016). I nomi dei morsetti si trovano in `docs/cablaggio-alimentazione.md`.
+
+Per programmare: coperchio tolto, spina USB-C diritta (fino a 25 mm) da destra. SW1, JP1-JP4, J18 e J5 dal fronte. La cella si sfila dal fronte senza smontare la scheda.
+
+## Limiti dichiarati
+- Antenna a circa 68 mm dall'asse di un palo metallico: la portata va provata; se serve, spostarla con un cavo più lungo.
+- Il tetto col pannello è a sbalzo: resistenza al vento non calcolata.
+- Ombra sul frontale col sole di fronte: 57% a 30 gradi di elevazione, 76% a 45, 100% a 60.
+- Posizione di moduli, portabatteria, morsetti, scatola del pannello e prese RJ: stimate (`quote_cad.yaml`, `meccanica.yaml`).
+

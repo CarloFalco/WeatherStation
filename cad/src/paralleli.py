@@ -43,15 +43,15 @@ def corona(solido):
 
 
 @lru_cache(maxsize=None)
-def geometria():
+def geometria(gruppi=None):
     import registro
-    return registro.costruisci_tutto()
+    return registro.costruisci_tutto(gruppi)
 
 
 @lru_cache(maxsize=None)
 def _preparati(nome):
     """[(parte rotante, parti fisse che può avvicinare, è di rivoluzione)]"""
-    a = geometria()[1][nome]
+    a = geometria((nome,))[1][nome]
     margine = Q.tolleranze.gioco_mobile + 1.5
     fissi = [(f, corona(f.solido)) for f in a.gruppo("fisso")]
     out = []
@@ -83,16 +83,16 @@ def rotazione_angolo(compito):
 
 
 @lru_cache(maxsize=None)
-def _viste():
+def _viste(gruppi):
     import viste
-    pezzi, assiemi, _ = geometria()
+    pezzi, assiemi, _ = geometria(gruppi)
     return dict((v[0], v[1:]) for v in viste.elenco(assiemi, pezzi))
 
 
 def render_uno(compito):
-    nome, cartella = compito
+    nome, cartella, gruppi = compito
     from render import render
-    oggetti, az, el, lato = _viste()[nome]
+    oggetti, az, el, lato = _viste(gruppi)[nome]
     render(oggetti(), cartella / f"{nome}.png", az, el, lato, nome)
     return nome
 
