@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Project checks: firmware builds, native tests, energy budget.
+"""Project checks: firmware builds, SYS-05, configuration, native tests, energy budget.
+
+Each build is copied at once to dist/ (emptied before the first one) as <env>-firmware.bin and
+<env>-firmware.factory.bin; a missing <env>-firmware.bin is a failure.
 
 Usage: python scripts/check.py [--skip-build]
+With --skip-build the firmware is not built and SYS-05 is checked on the sources only.
 Exit code != 0 if any step fails. Python 3.12, stdlib + pyyaml only.
 
 Environment handling (Windows):
@@ -22,6 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIRMWARE = ROOT / "firmware"
+BUILD_DIR = ROOT / ".pio" / "build"  # workspace_dir in platformio.ini
+DIST = ROOT / "dist"
 BUILD_ENVS = ["station", "station-release", "gateway"]
 MSYS_BIN = Path(r"C:\msys64\ucrt64\bin")
 
@@ -62,6 +68,20 @@ def run(label: str, cmd: list[str], cwd: Path, env: dict[str, str], retries: int
         time.sleep(5)
 
 
+def collect(env_name: str) -> bool:
+    """Copy the binaries of one environment to dist/; False if firmware.bin is missing or empty."""
+    DIST.mkdir(exist_ok=True)
+    for name in ("firmware.bin", "firmware.factory.bin"):
+        src = BUILD_DIR / env_name / name
+        if src.is_file():
+            shutil.copy2(src, DIST / ("%s-%s" % (env_name, name)))
+    out = DIST / (env_name + "-firmware.bin")
+    ok = out.is_file() and out.stat().st_size > 0
+    if not ok:
+        print("-- missing binary: %s" % out, flush=True)
+    return ok
+
+
 def main() -> int:
     skip_build = "--skip-build" in sys.argv
     env = child_env()
@@ -69,17 +89,30 @@ def main() -> int:
     results: list[tuple[str, bool, float, int]] = []
 
     if not skip_build:
+        if DIST.is_dir():
+            shutil.rmtree(DIST)
         for e in BUILD_ENVS:
             ok, secs, tries = run("build " + e, [pio, "run", "-e", e], FIRMWARE, env, retries=1)
             results.append(("build " + e, ok, secs, tries))
+            results.append(("dist/%s-firmware.bin" % e, ok and collect(e), 0.0, 1))
+    ok, secs, tries = run("SYS-05: no WiFi/BLE/Zigbee/OTA on the station",
+                          [sys.executable, str(ROOT / "tools" / "check_no_radio.py")]
+                          + (["--sources-only"] if skip_build else []), ROOT, env)
+    results.append(("check_no_radio.py" + (" (src)" if skip_build else ""), ok, secs, tries))
+    ok, secs, tries = run("configuration and pinout", [sys.executable, str(ROOT / "tools" / "check_config.py")],
+                          ROOT, env)
+    results.append(("check_config.py", ok, secs, tries))
     ok, secs, tries = run("test native", [pio, "test", "-e", "native"], FIRMWARE, env, retries=1)
     results.append(("pio test -e native", ok, secs, tries))
+    ok, secs, tries = run("energy budget tests",
+                          [sys.executable, str(ROOT / "tools" / "test_energy_budget.py")], ROOT, env)
+    results.append(("test_energy_budget.py", ok, secs, tries))
     ok, secs, tries = run("energy budget", [sys.executable, str(ROOT / "tools" / "energy_budget.py")], ROOT, env)
     results.append(("energy_budget.py", ok, secs, tries))
 
     print("\n" + "=" * 70 + "\nSUMMARY")
     for name, ok, secs, tries in results:
-        print("  %-24s %-5s %7.1fs%s" % (name, "OK" if ok else "FAIL", secs,
+        print("  %-34s %-5s %7.1fs%s" % (name, "OK" if ok else "FAIL", secs,
                                          "  (retried)" if tries > 1 else ""))
     failed = [n for n, ok, _, _ in results if not ok]
     print("RESULT: %s" % ("GREEN" if not failed else "RED (" + ", ".join(failed) + ")"))

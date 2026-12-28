@@ -12,6 +12,7 @@ secrets.h
 !secrets.h.example
 
 # Build firmware
+/dist/
 *.elf
 *.map
 

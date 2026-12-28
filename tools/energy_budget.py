@@ -6,8 +6,9 @@ battery/interval from config/parametri.yaml. Computes the charge per cycle by ph
 quiescent current, mAh/day and the autonomy, for the nominal case and the worst case.
 
 Exit code 1 if the NOMINAL case violates the limits of docs/spec/01-elettronica.md
-(rest <= 80 uA, cycle <= 90 mAs, total <= 5.5 mAh/day) or the EU868 1% duty cycle.
-The worst case and the variants are only reported.
+(rest <= 80 uA, cycle <= 90 mAs, total <= 5.5 mAh/day), the 12 months of SYS-04 or the EU868 1%
+duty cycle. The worst case, the extra cases (self-discharge, anemometer resting with the reed
+closed) and the variants are only reported.
 
 Dependencies: Python 3 stdlib + pyyaml.
 """
@@ -24,6 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT / "tools" / "energy_budget.yaml"
 PARAMS_FILE = ROOT / "config" / "parametri.yaml"
 DAYS_PER_MONTH = 30.4375
+# Items of "correnti_ma" that flow all the time, as seen by the battery.
+REST_ITEMS = ("esp_deep_sleep", "mcp1700_iq", "sx1276_sleep", "caricatore_quiescente", "ina3221_ingressi_spenta",
+              "bjt_spenti", "diodi_1n4148", "mosfet_gate", "condensatori_perdita", "protezione_cella")
 
 
 def toa_s(payload_bytes: int, r: dict) -> float:
@@ -44,8 +48,11 @@ class Scenario:
     payload_bytes: int
     n_tx: int                    # transmissions per cycle (1 = no retry)
     ack_full_windows: bool       # True: every ACK window runs to the full 600 ms
-    reed_stuck: bool             # RAIN and ANEMO stuck closed (continuous pull-up current)
+    reed_stuck: bool             # RAIN closed all the time, ANEMO during the wind window
     rain_pulses_day: int
+    wind_hz: float               # anemometer pulses per second during the sampling window
+    anemo_stuck: bool = False    # anemometer at rest on the magnet during the wind window
+    self_discharge_pct_month: float = 0.0
     sensors_off_during_wind: bool = False
     cpu_active_during_radio: bool = False
     phases: dict = field(default_factory=dict)   # name -> mAs
@@ -87,19 +94,25 @@ def compute(sc: Scenario, d: dict, params: dict) -> dict:
         I["esp_cpu_attiva"] + i_sens + I["pullup_i2c_medio"]) * T["letture"]         + I["bme280_misura"] * T["misura_bme280"]
     i_wind = I["esp_light_sleep"] + (0.0 if sc.sensors_off_during_wind else i_sens)
     ph["campionamento vento %.0f s" % T["vento"]] = i_wind * T["vento"]
+    wakes = (2 * sc.wind_hz + d["risvegli_vento_hz"]["letture_direzione_hz"]["v"]) * T["vento"]
+    ph["risvegli CPU nel vento (%d)" % round(wakes)] = I["esp_cpu_attiva"] * T["risveglio_light_sleep"] * wakes
+    vcc = d["interruttore_3v3sw"]["v_alim"]["v"]
+    if sc.reed_stuck or sc.anemo_stuck:  # D-020: internal pull-up, on only during the window
+        r_anemo = d["ingressi_impulsi"]["anemo_pullup_ohm"]["v"] + d["ingressi_impulsi"]["anemo_serie_ohm"]["v"]
+        ph["pull-up ANEMO con reed chiuso"] = vcc / r_anemo * 1000 * T["vento"]
     ph["chiusura (I2C, 3V3_SW off)"] = I["esp_cpu_attiva"] * T["chiusura"]
     ph["init radio"] = (I["esp_cpu_attiva"] + I["sx1276_standby"]) * T["init_radio"]
     ph["TX (%d x %.0f ms)" % (sc.n_tx, toa_tx * 1000)] = sc.n_tx * (i_wait + I["sx1276_tx"]) * toa_tx
     ph["finestra ACK (%d x %.0f ms)" % (n_rx, t_rx * 1000)] = n_rx * (i_wait + I["sx1276_rx"]) * t_rx
+    if sc.n_tx > 1:
+        ph["pausa prima del ritentativo"] = (sc.n_tx - 1) * (i_wait + I["sx1276_standby"]) * T["pausa_ritentativo"]
     cycle_mas = sum(ph.values())
 
-    i_rest_ma = (I["esp_deep_sleep"] + I["mcp1700_iq"] + I["sx1276_sleep"]
-                 + I["caricatore_quiescente"] + I["ina3221_ingressi_spenta"])
+    # The worst case uses the "peggiore" value of the items that have one.
+    i_rest_ma = sum(d["correnti_ma"][k].get("peggiore", I[k]) if sc.reed_stuck else I[k] for k in REST_ITEMS)
     i_stuck_ma = 0.0
     if sc.reed_stuck:
-        vcc = d["interruttore_3v3sw"]["v_alim"]["v"]
-        i_stuck_ma = vcc / d["ingressi_impulsi"]["rain_pullup_ohm"]["v"] * 1000 \
-            + vcc / d["ingressi_impulsi"]["anemo_pullup_ohm"]["v"] * 1000
+        i_stuck_ma = vcc / d["ingressi_impulsi"]["rain_pullup_ohm"]["v"] * 1000
     i_rest_tot_ma = i_rest_ma + i_stuck_ma
 
     interval = params["stazione"]["intervallo_s"]
@@ -108,13 +121,14 @@ def compute(sc: Scenario, d: dict, params: dict) -> dict:
     cycles_mah = cycle_mas * cycles_day / 3600.0
     rain_mah = rain_mas / 3600.0
     rest_mah = i_rest_tot_ma * 24.0           # conservative: not deducted for active time
-    total_mah = cycles_mah + rain_mah + rest_mah
+    self_mah = params["batteria"]["capacita_mah"] * sc.self_discharge_pct_month / 100.0 / DAYS_PER_MONTH
+    total_mah = cycles_mah + rain_mah + rest_mah + self_mah
     cap = params["batteria"]["capacita_mah"] * d["limiti_spec01"]["capacita_utile_frazione"]["v"]
     days = cap / total_mah
     airtime_h = (3600.0 / interval) * sc.n_tx * toa_tx
     return {
         "sc": sc, "phases": ph, "cycle_mas": cycle_mas, "rest_ua": i_rest_tot_ma * 1000,
-        "rest_mah": rest_mah, "cycles_mah": cycles_mah, "rain_mah": rain_mah,
+        "rest_mah": rest_mah, "cycles_mah": cycles_mah, "rain_mah": rain_mah, "self_mah": self_mah,
         "total_mah": total_mah, "days": days, "months": days / DAYS_PER_MONTH,
         "toa_tx": toa_tx, "toa_ack": toa_ack, "duty": airtime_h / 3600.0,
         "i_sens_ma": i_sens, "i_sw_ma": i_sw, "cycles_day": cycles_day, "cap": cap,
@@ -130,55 +144,79 @@ def print_result(res: dict) -> None:
         print("  %-44s %8.2f mAs  (%4.1f %%)" % (name, q, 100 * q / res["cycle_mas"]))
     print("  %-44s %8.2f mAs" % ("TOTALE CICLO", res["cycle_mas"]))
     print("  riposo (batteria)               %8.1f uA" % res["rest_ua"])
-    print("  mAh/giorno: cicli %.3f + pioggia %.3f (%d imp.) + riposo %.3f = %.3f"
-          % (res["cycles_mah"], res["rain_mah"], sc.rain_pulses_day, res["rest_mah"], res["total_mah"]))
+    print("  mAh/giorno: cicli %.3f + pioggia %.3f (%d imp.) + riposo %.3f + autoscarica %.3f = %.3f"
+          % (res["cycles_mah"], res["rain_mah"], sc.rain_pulses_day, res["rest_mah"], res["self_mah"],
+             res["total_mah"]))
     print("  autonomia: %.0f giorni = %.1f mesi (capacita' utile %.0f mAh)"
           % (res["days"], res["months"], res["cap"]))
+
+
+def limit_checks(nom: dict, d: dict) -> list[tuple[str, float, float, bool]]:
+    """Limits applied to the nominal case: (label, computed value, limit, passed)."""
+    lim = {k: x["v"] for k, x in d["limiti_spec01"].items()}
+    upper = [
+        ("riposo <= %.0f uA" % lim["riposo_ua_max"], nom["rest_ua"], lim["riposo_ua_max"]),
+        ("ciclo <= %.0f mAs" % lim["ciclo_mas_max"], nom["cycle_mas"], lim["ciclo_mas_max"]),
+        ("totale <= %.1f mAh/g" % lim["totale_mah_giorno_max"], nom["total_mah"], lim["totale_mah_giorno_max"]),
+        ("duty cycle <= %.0f %%" % (lim["duty_cycle_max"] * 100), nom["duty"], lim["duty_cycle_max"]),
+    ]
+    checks = [(label, value, limit, value <= limit) for label, value, limit in upper]
+    months = lim["autonomia_mesi_min"]
+    checks.append(("autonomia >= %.0f mesi (SYS-04)" % months, nom["months"], months, nom["months"] >= months))
+    return checks
+
+
+def nominal_scenario(d: dict, name: str = "NOMINALE", **changes) -> Scenario:
+    """The case the limits apply to, optionally with some assumptions changed."""
+    return Scenario(name, len(d["payload_esempio"]), 1, False, False,
+                    d["pioggia_impulsi_giorno"]["nominale"]["v"], d["risvegli_vento_hz"]["nominale"]["v"], **changes)
 
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     d, params = load()
-    lim = {k: x["v"] for k, x in d["limiti_spec01"].items()}
-    pay = len(d["payload_esempio"])
     pay_max = d["radio"]["payload_max_byte"]["v"]
-    pulses = d["pioggia_impulsi_giorno"]
+    cell = d["autoscarica"]["cella_pct_mese"]["v"]
+    pack = cell + d["autoscarica"]["protezione_pct_mese"]["v"]
 
-    nominal = Scenario("NOMINALE", pay, 1, False, False, pulses["nominale"]["v"])
-    worst = Scenario("PEGGIORE (retry sempre, ACK mai ricevuto, %d B, reed bloccati chiusi)" % pay_max,
-                     pay_max, 2, True, True, pulses["peggiore"]["v"])
-    var_wind = Scenario("VARIANTE informativa: 3V3_SW spento durante i 3 s di vento",
-                        pay, 1, False, False, pulses["nominale"]["v"], sensors_off_during_wind=True)
-    var_cpu = Scenario("VARIANTE informativa: CPU attiva (polling) durante TX/RX",
-                       pay, 1, False, False, pulses["nominale"]["v"], cpu_active_during_radio=True)
+    scenarios = [
+        ("nominale", nominal_scenario(d)),
+        ("peggiore", Scenario("PEGGIORE (retry sempre, ACK mai ricevuto, %d B, reed bloccati chiusi)" % pay_max,
+                              pay_max, 2, True, True, d["pioggia_impulsi_giorno"]["peggiore"]["v"],
+                              d["risvegli_vento_hz"]["peggiore"]["v"])),
+        ("autosc. cella", nominal_scenario(d, "NOMINALE + autoscarica cella %.0f %%/mese" % cell,
+                                           self_discharge_pct_month=cell)),
+        ("anemo chiuso", nominal_scenario(d, "NOMINALE + anemometro fermo con reed chiuso", anemo_stuck=True)),
+        ("cella + anemo", nominal_scenario(d, "NOMINALE + autoscarica cella + reed anemometro chiuso",
+                                           self_discharge_pct_month=cell, anemo_stuck=True)),
+        ("cella+protez.", nominal_scenario(d, "NOMINALE + autoscarica cella e protezione %.0f %%/mese" % pack,
+                                           self_discharge_pct_month=pack)),
+        ("v. vento", nominal_scenario(d, "VARIANTE informativa: 3V3_SW spento durante i 3 s di vento",
+                                      sensors_off_during_wind=True)),
+        ("v. CPU", nominal_scenario(d, "VARIANTE informativa: CPU attiva (polling) durante TX/RX",
+                                    cpu_active_during_radio=True)),
+    ]
 
     print("Budget energetico SYS-04  (intervallo %d s = %.0f cicli/giorno, batteria %d mAh)"
           % (params["stazione"]["intervallo_s"], 86400 / params["stazione"]["intervallo_s"],
              params["batteria"]["capacita_mah"]))
-    results = [compute(s, d, params) for s in (nominal, worst, var_wind, var_cpu)]
+    results = [compute(s, d, params) for _, s in scenarios]
     print("Corrente interruttore 3V3_SW acceso: %.2f mA; sensori accesi: %.2f mA"
           % (results[0]["i_sw_ma"], results[0]["i_sens_ma"]))
-    for res in results:
+    for res in results[:2]:
         print_result(res)
 
-    nom, wrs = results[0], results[1]
+    nom = results[0]
     print("\n--- Sintesi ---")
-    print("%-10s %10s %12s %10s %8s %8s" % ("caso", "riposo uA", "mAs/ciclo", "mAh/g", "mesi", "duty %"))
-    for label, res in (("nominale", nom), ("peggiore", wrs), ("v. vento", results[2]), ("v. CPU", results[3])):
-        print("%-10s %10.1f %12.1f %10.3f %8.1f %8.3f" % (
+    print("%-14s %10s %12s %10s %8s %8s" % ("caso", "riposo uA", "mAs/ciclo", "mAh/g", "mesi", "duty %"))
+    for (label, _), res in zip(scenarios, results):
+        print("%-14s %10.1f %12.1f %10.3f %8.1f %8.3f" % (
             label, res["rest_ua"], res["cycle_mas"], res["total_mah"], res["months"], res["duty"] * 100))
 
     print("\n--- Verifica limiti spec 01 (caso nominale) ---")
-    checks = [
-        ("riposo <= %.0f uA" % lim["riposo_ua_max"], nom["rest_ua"], lim["riposo_ua_max"]),
-        ("ciclo <= %.0f mAs" % lim["ciclo_mas_max"], nom["cycle_mas"], lim["ciclo_mas_max"]),
-        ("totale <= %.1f mAh/g" % lim["totale_mah_giorno_max"], nom["total_mah"], lim["totale_mah_giorno_max"]),
-        ("duty cycle <= %.0f %%" % (lim["duty_cycle_max"] * 100), nom["duty"], lim["duty_cycle_max"]),
-    ]
     ok = True
-    for label, value, limit in checks:
-        good = value <= limit
+    for label, value, _, good in limit_checks(nom, d):
         ok &= good
         print("  [%s] %s (calcolato %.4g)" % ("OK" if good else "FAIL", label, value))
     by_type: dict[str, list[str]] = {}

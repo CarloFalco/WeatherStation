@@ -25,29 +25,24 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
 
       - name: Install tools
-        run: python -m pip install platformio pyyaml
+        run: python -m pip install platformio==6.2.0 pyyaml
 
       - name: Check (builds, native tests, energy budget)
         run: python scripts/check.py
 
-      - name: Collect binaries
-        if: always()
+      # check.py copies the binaries to dist/ right after each build
+      - name: Binaries must exist
         run: |
-          mkdir -p dist
-          for env in station station-release gateway; do
-            for f in firmware.bin firmware.factory.bin; do
-              src="firmware/.pio/build/$env/$f"
-              [ -f "$src" ] && cp "$src" "dist/${env}-${f}" || true
-            done
-          done
           ls -l dist
+          for env in station station-release gateway; do
+            test -s "dist/${env}-firmware.bin"
+          done
 
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: firmware-binaries
           path: dist/*.bin
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: Attach binaries to the release
         if: startsWith(github.ref, 'refs/tags/v') && success()
