@@ -22,7 +22,7 @@ Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget ene
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | PASS (riverificato con la fase 3) |
 | Fase 3: PCB | pcb-engineer | `hardware/` | PASS su `cc7fc45`: gerber approvati, NON rigenerarli senza nuova verifica. L'ordine resta all'utente dopo `docs/PRIMA-DI-ORDINARE.md`. Tag dopo la chiusura della fase 2 |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (76 controlli); verificatore insieme alla base |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | C1-C4 corretti, `check.py` verde (130 test native); ultima verifica breve in corso, poi tag `v4.0.0-alpha.4` per le fasi 1-3 (D-040) |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | PASS su `9ad882b`; aggiunta solo la lettura di file con BOM (131 test native). Tag `v4.0.0-alpha.4` per le fasi 1-3 (D-040) |
 | Fase 4b: CAD base | cad-engineer | `cad/` | adattamento alla nuova `hardware/meccanica.yaml` in corso, poi check completo e render |
 | Fase 5: manuale e collaudo | orchestratore | `docs/` | `manuale-montaggio.md` e `collaudo.md` scritti; mancano fase 9 e prove M sul contenitore definitivo, poi revisione finale |
 

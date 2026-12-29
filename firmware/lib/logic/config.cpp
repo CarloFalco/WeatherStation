@@ -124,12 +124,21 @@ ConfigReport parseConfig(const char *text, size_t len, Config &out) {
     size_t pos = 0;
     uint16_t line_no = 0;
 
+    // UTF-8 byte order mark, added by some Windows editors
+    if (text != nullptr && len >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0) {
+        pos = 3;
+    }
+
     while (text != nullptr && pos < len) {
         ++line_no;
         size_t n = 0;
         bool too_long = false;
+        bool comment = false;  // the rest of the line is dropped, whatever its length
         while (pos < len && text[pos] != '\n') {
-            if (n < sizeof(line) - 1) {
+            comment = comment || text[pos] == ';' || text[pos] == '#';
+            if (comment) {
+                // skip
+            } else if (n < sizeof(line) - 1) {
                 line[n++] = text[pos];
             } else {
                 too_long = true;
@@ -140,7 +149,7 @@ ConfigReport parseConfig(const char *text, size_t len, Config &out) {
         line[n] = '\0';
 
         char *s = trim(line);
-        if (*s == '\0' || *s == ';' || *s == '#') {
+        if (*s == '\0') {
             continue;
         }
         Set r = Set::Bad;
@@ -154,10 +163,6 @@ ConfigReport parseConfig(const char *text, size_t len, Config &out) {
                 continue;
             }
         } else if (!too_long) {
-            char *comment = strpbrk(s, ";#");
-            if (comment != nullptr) {
-                *comment = '\0';
-            }
             char *eq = strchr(s, '=');
             if (eq != nullptr) {
                 *eq = '\0';

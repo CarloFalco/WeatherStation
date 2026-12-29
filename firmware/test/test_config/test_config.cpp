@@ -44,6 +44,24 @@ static void assertSame(const Config &a, const Config &b) {
     TEST_ASSERT_EQUAL(a.ack_window_ms, b.ack_window_ms);
 }
 
+/// Files saved by Windows Notepad: UTF-8 byte order mark, CRLF; long trailing comments.
+void test_notepad_bom_and_long_comment() {
+    Config c;
+    auto r = parse("\xEF\xBB\xBF[station]\r\nid = orto\r\n", c);
+    TEST_ASSERT_TRUE(r.id_accepted);
+    TEST_ASSERT_EQUAL_UINT(0, r.rejected);
+    TEST_ASSERT_EQUAL_STRING("orto", c.id);
+
+    r = parse("[station]\nid = orto ; " + std::string(300, 'x') + "\n", c);
+    TEST_ASSERT_TRUE(r.id_accepted);
+    TEST_ASSERT_FALSE(r.critical_rejected);
+    TEST_ASSERT_EQUAL_STRING("orto", c.id);
+
+    // A value that is too long by itself is still refused.
+    r = parse("[station]\nid = " + std::string(300, 'x') + "\n", c);
+    TEST_ASSERT_TRUE(r.critical_rejected);
+}
+
 void test_empty_gives_defaults() {
     Config c;
     parse("", c);
@@ -253,6 +271,7 @@ int main(int, char **) {
     RUN_TEST(test_unknown_keys_and_sections_are_ignored);
     RUN_TEST(test_binary_garbage_is_harmless);
     RUN_TEST(test_degenerate_soil_calibration);
+    RUN_TEST(test_notepad_bom_and_long_comment);
     RUN_TEST(test_format_round_trip);
     RUN_TEST(test_period_respects_duty_cycle);
     RUN_TEST(test_retained_round_trip_and_corruption);

@@ -41,7 +41,7 @@ C'è anche `dist/station-littlefs.bin`, l'immagine del file system con `data/con
 
 ## Caricamento sulle schede (lo fa l'utente)
 
-Alimentare la DevKit da **una sola** sorgente: con USB collegato aprire JP_PWR sul PCB e
+Alimentare la DevKit da **una sola** sorgente: con USB collegato aprire JP1 sul PCB e
 rimettere il jumper J5; per il funzionamento dal PCB togliere J5 e chiudere JP1 (D-008).
 Collegare l'antenna LoRa prima di accendere. Dalla cartella `firmware`:
 
