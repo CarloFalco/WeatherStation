@@ -84,6 +84,7 @@ struct Board {
     std::vector<std::string> sent;
 
     int soil_raw = 2150;
+    float panel_v = 6.2f;        ///< Panel voltage before the divider.
     std::string config_file;     ///< Empty = missing.
     int config_writes = 0;
     std::string temp_file;

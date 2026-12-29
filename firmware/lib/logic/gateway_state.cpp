@@ -66,14 +66,21 @@ void StationTable::republishAll() {
 
 size_t buildStateJson(const protocol::Telemetry &t, float rssi_dbm, float snr_db, double rain_total_mm,
                       char *out, size_t cap) {
+    // "vp" travels in tenths of a volt and is published in volts.
+    protocol::Telemetry radio = t;
+    radio.vp.present = false;
+    char panel[16] = "";
+    if (t.vp.present) {
+        snprintf(panel, sizeof(panel), ",\"vp\":%.1f", static_cast<double>(t.vp.value) / 10.0);
+    }
     char fields[256];
-    if (protocol::appendFields(t, fields, sizeof(fields)) == 0 && fields[0] != '\0') {
+    if (protocol::appendFields(radio, fields, sizeof(fields)) == 0 && fields[0] != '\0') {
         return 0;
     }
     const int n = snprintf(out, cap,
-                           "{\"id\":\"%s\",\"fw\":\"%s\",\"seq\":%lu%s,\"rssi\":%.0f,\"snr\":%.1f,"
+                           "{\"id\":\"%s\",\"fw\":\"%s\",\"seq\":%lu%s%s,\"rssi\":%.0f,\"snr\":%.1f,"
                            "\"rain_total\":%.2f}",
-                           t.id, t.fw, static_cast<unsigned long>(t.seq), fields,
+                           t.id, t.fw, static_cast<unsigned long>(t.seq), fields, panel,
                            static_cast<double>(rssi_dbm), static_cast<double>(snr_db), rain_total_mm);
     if (n < 0 || static_cast<size_t>(n) >= cap) {
         out[0] = '\0';

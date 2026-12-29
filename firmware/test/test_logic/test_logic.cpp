@@ -158,16 +158,51 @@ void test_battery_memory() {
     TEST_ASSERT_FALSE(logic::batteryBlocksCycle(false, 0.0f, low, blind));
 }
 
-void test_battery_current() {
-    float i = 99.0f;
-    TEST_ASSERT_TRUE(logic::batteryCurrentMa(true, 120.0f, true, 20.0f, i));
-    TEST_ASSERT_EQUAL_FLOAT(100.0f, i);  // sun: charging
-    TEST_ASSERT_TRUE(logic::batteryCurrentMa(true, 0.0f, true, 5.0f, i));
-    TEST_ASSERT_EQUAL_FLOAT(-5.0f, i);  // night: discharging
-    i = 99.0f;
-    TEST_ASSERT_FALSE(logic::batteryCurrentMa(false, 0.0f, true, 5.0f, i));
-    TEST_ASSERT_FALSE(logic::batteryCurrentMa(true, 5.0f, false, 0.0f, i));
-    TEST_ASSERT_EQUAL_FLOAT(99.0f, i);
+/// D-045: the current leaving POW is positive, vbat comes from CH2.
+void test_power_signs() {
+    const auto ma = [](int x) { return static_cast<uint16_t>(x * 10 / 4 * 8); };  // 100 mohm, 0.4 mA/LSB
+    const auto volts = [](float v) { return static_cast<uint16_t>(static_cast<int>(v / 0.008f + 0.5f) * 8); };
+    const uint16_t bus[3] = {volts(3.96f), volts(4.0f), volts(4.04f)};
+
+    // Sun: 400 mA from the charger, 40 to the load, 360 into the battery.
+    const uint16_t sun[3] = {ma(40), ma(360), ma(-400)};
+    logic::PowerValues p = logic::powerFromIna3221(sun, bus, 100.0f);
+    TEST_ASSERT_TRUE(p.vbat_ok && p.ibat_ok && p.iload_ok && p.ipan_ok);
+    TEST_ASSERT_FLOAT_WITHIN(0.005f, 4.0f, p.vbat);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 360.0f, p.ibat);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 40.0f, p.iload);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 400.0f, p.ipan);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, p.ipan, p.ibat + p.iload);  // Kirchhoff on POW
+
+    // Night: the battery feeds the load.
+    const uint16_t night[3] = {ma(40), ma(-40), 0};
+    p = logic::powerFromIna3221(night, bus, 100.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, -40.0f, p.ibat);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 40.0f, p.iload);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, p.ipan);
+
+    // A channel without voltage is not connected: only its values are missing.
+    const uint16_t no_ch3[3] = {bus[0], bus[1], 0};
+    p = logic::powerFromIna3221(sun, no_ch3, 100.0f);
+    TEST_ASSERT_TRUE(p.vbat_ok && p.ibat_ok && p.iload_ok && !p.ipan_ok);
+    const uint16_t no_ch2[3] = {bus[0], 0, bus[2]};
+    p = logic::powerFromIna3221(sun, no_ch2, 100.0f);
+    TEST_ASSERT_TRUE(!p.vbat_ok && !p.ibat_ok && p.iload_ok && p.ipan_ok);
+}
+
+void test_panel_voltage() {
+    float dv = -1.0f;
+    TEST_ASSERT_TRUE(logic::panelDecivolts(0, 0, 11.0f, dv));  // night
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, dv);
+    TEST_ASSERT_TRUE(logic::panelDecivolts(700, 564, 11.0f, dv));  // 6.2 V
+    TEST_ASSERT_EQUAL_FLOAT(62.0f, dv);
+    TEST_ASSERT_TRUE(logic::panelDecivolts(3226, 2600, 11.0f, dv));
+    TEST_ASSERT_EQUAL_FLOAT(286.0f, dv);
+    dv = -1.0f;
+    TEST_ASSERT_FALSE(logic::panelDecivolts(3300, 2700, 11.0f, dv));  // beyond the field
+    TEST_ASSERT_FALSE(logic::panelDecivolts(4095, 2000, 11.0f, dv));  // saturated
+    TEST_ASSERT_FALSE(logic::panelDecivolts(700, 0, 11.0f, dv));      // calibration failed
+    TEST_ASSERT_EQUAL_FLOAT(-1.0f, dv);
 }
 
 /// Trimming words of the worked example published by Bosch (BMP280 datasheet, 3.12) plus typical
@@ -339,7 +374,8 @@ int main(int, char **) {
     RUN_TEST(test_battery_low);
     RUN_TEST(test_ina3221_conversion);
     RUN_TEST(test_battery_memory);
-    RUN_TEST(test_battery_current);
+    RUN_TEST(test_power_signs);
+    RUN_TEST(test_panel_voltage);
     RUN_TEST(test_bme280_reference_values);
     RUN_TEST(test_bme280_invalid_data);
     RUN_TEST(test_bme280_calibration_unpacking);

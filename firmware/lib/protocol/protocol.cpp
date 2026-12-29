@@ -25,6 +25,7 @@ const FieldSpec kFields[kFieldCount] = {
     {"ibat", &Telemetry::ibat, 0, -9999.0f, 9999.0f},
     {"ipan", &Telemetry::ipan, 0, -9999.0f, 9999.0f},
     {"iload", &Telemetry::iload, 0, -9999.0f, 9999.0f},
+    {"vp", &Telemetry::vp, 0, 0.0f, 286.0f},
 };
 
 const char *errorName(DecodeError e) {
@@ -176,7 +177,7 @@ DecodeError decodeTelemetry(const char *data, size_t len, Telemetry &out) {
         }
         const float x = v.as<float>();
         if (!isfinite(x) || x < f.min || x > f.max ||
-            (f.member == &Telemetry::rc && x != floorf(x))) {
+            ((f.member == &Telemetry::rc || f.member == &Telemetry::vp) && x != floorf(x))) {
             return DecodeError::BadField;
         }
         (out.*(f.member)).set(x);

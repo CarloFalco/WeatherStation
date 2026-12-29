@@ -1,6 +1,7 @@
 #include "sensors.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 
 #include "i2c_bus.h"
 
@@ -82,6 +83,28 @@ bool readIna3221(Ina3221Reading &out) {
         }
     }
     return true;
+}
+
+void prepareAnalog(int pin) {
+    gpio_config_t cfg = {};
+    cfg.pin_bit_mask = 1ULL << pin;
+    cfg.mode = GPIO_MODE_DISABLE;
+    cfg.pull_up_en = GPIO_PULLUP_DISABLE;
+    cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    cfg.intr_type = GPIO_INTR_DISABLE;
+    gpio_config(&cfg);
+    analogReadResolution(12);
+    analogRead(pin);
+}
+
+AnalogReading readAnalog(int pin) {
+    constexpr int kSamples = 16;
+    long raw = 0, millivolts = 0;
+    for (int i = 0; i < kSamples; ++i) {
+        raw += analogRead(pin);
+        millivolts += static_cast<long>(analogReadMilliVolts(pin));
+    }
+    return {static_cast<int>(raw / kSamples), static_cast<int>(millivolts / kSamples)};
 }
 
 int readSoilRaw(int pin) {

@@ -29,6 +29,19 @@ bool startIna3221();
 /// Wait (bounded) for a complete averaged conversion and read it.
 bool readIna3221(Ina3221Reading &out);
 
+/**
+ * @brief Prepare an analog input with a high-impedance source: no pulls, no output, one discarded
+ *        conversion. The 100 nF at the pin then has the whole settling time to recover.
+ */
+void prepareAnalog(int pin);
+
+/// Average of 16 conversions, raw and in calibrated millivolts at the pin.
+struct AnalogReading {
+    int raw;
+    int millivolts;
+};
+AnalogReading readAnalog(int pin);
+
 /// Average of 32 raw 12-bit ADC samples without the extremes.
 int readSoilRaw(int pin);
 

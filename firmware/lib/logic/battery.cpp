@@ -1,5 +1,6 @@
 #include "battery.h"
 
+#include <math.h>
 #include <stddef.h>
 
 namespace logic {
@@ -49,14 +50,6 @@ bool batteryBlocksCycle(bool known, float volts, uint8_t &was_low, uint8_t &blin
     return false;
 }
 
-bool batteryCurrentMa(bool charge_ok, float charge_ma, bool load_ok, float load_ma, float &net_ma) {
-    if (!charge_ok || !load_ok) {
-        return false;
-    }
-    net_ma = charge_ma - load_ma;
-    return true;
-}
-
 float ina3221BusVolts(uint16_t reg) {
     return static_cast<float>(static_cast<int16_t>(reg) / 8) * 0.008f;
 }
@@ -67,6 +60,34 @@ float ina3221CurrentMa(uint16_t reg, float shunt_mohm) {
     }
     const float microvolts = static_cast<float>(static_cast<int16_t>(reg) / 8) * 40.0f;
     return microvolts / shunt_mohm;  // uV / mOhm = mA
+}
+
+PowerValues powerFromIna3221(const uint16_t (&shunt)[3], const uint16_t (&bus)[3], float shunt_mohm) {
+    constexpr float kConnectedV = 1.0f;  // every CHx sits at the battery voltage, or near it
+    PowerValues p;
+    p.vbat = ina3221BusVolts(bus[1]);
+    p.vbat_ok = p.vbat > kConnectedV;
+    p.ibat_ok = p.vbat_ok;
+    p.iload_ok = ina3221BusVolts(bus[0]) > kConnectedV;
+    p.ipan_ok = ina3221BusVolts(bus[2]) > kConnectedV;
+    p.iload = ina3221CurrentMa(shunt[0], shunt_mohm);
+    p.ibat = ina3221CurrentMa(shunt[1], shunt_mohm);
+    p.ipan = -ina3221CurrentMa(shunt[2], shunt_mohm);
+    return p;
+}
+
+bool panelDecivolts(int raw, int millivolts, float divider_ratio, float &decivolts) {
+    constexpr int kFullScale = 4090;
+    constexpr int kUncalibratedRaw = 100;
+    if (raw < 0 || raw >= kFullScale || millivolts < 0 || (millivolts == 0 && raw > kUncalibratedRaw)) {
+        return false;
+    }
+    const float dv = roundf(static_cast<float>(millivolts) * divider_ratio / 100.0f);
+    if (dv > 286.0f) {
+        return false;
+    }
+    decivolts = dv;
+    return true;
 }
 
 }  // namespace logic

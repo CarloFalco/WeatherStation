@@ -21,8 +21,9 @@ const HaSensor kHaSensors[kHaSensorCount] = {
     {"vbat", "Tensione batteria", "V", "voltage", "measurement", true},
     {"soc", "Carica batteria", "%", "battery", "measurement", true},
     {"ibat", "Corrente batteria", "mA", "current", "measurement", true},
-    {"ipan", "Corrente pannello", "mA", "current", "measurement", true},
+    {"ipan", "Corrente di carica", "mA", "current", "measurement", true},
     {"iload", "Corrente carico", "mA", "current", "measurement", true},
+    {"vp", "Tensione pannello", "V", "voltage", "measurement", true},
     {"rssi", "RSSI", "dBm", "signal_strength", "measurement", true},
     {"snr", "SNR", "dB", nullptr, "measurement", true},
 };

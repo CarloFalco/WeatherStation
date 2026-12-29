@@ -35,12 +35,39 @@ float ina3221BusVolts(uint16_t reg);
 /// Current in mA from the INA3221 shunt register (13-bit signed, left aligned, 40 uV/LSB).
 float ina3221CurrentMa(uint16_t reg, float shunt_mohm);
 
+/// Electrical values of the station; each one may be missing.
+struct PowerValues {
+    bool vbat_ok = false, ibat_ok = false, iload_ok = false, ipan_ok = false;
+    float vbat = 0.0f;   ///< V
+    float ibat = 0.0f;   ///< mA, positive = charging.
+    float iload = 0.0f;  ///< mA, drawn by the station.
+    float ipan = 0.0f;   ///< mA delivered by the charger, on the battery side.
+};
+
 /**
- * @brief Net battery current from the two channels of spec 01 (D-028), positive when charging.
+ * @brief Interpret the INA3221 registers for the wiring of spec 01 (D-045).
  *
- * CH2 carries charger -> battery and CH1 battery -> load, each positive in that direction.
- * @return false if either channel is missing.
+ * On the module the three IN+ are joined to POW and every CHx is an IN-, so a positive shunt voltage
+ * is a current leaving POW: CH1 to the load, CH2 to the battery (charging). In CH3 the current comes
+ * from the charger, enters POW and reads negative.
+ *
+ * vbat is the bus voltage of CH2. The INA3221 measures it on IN-, that is on the battery terminal
+ * itself, without the drop of the shunt. It stays valid if a jumper bypasses the shunt (IN- is then
+ * POW, joined to the battery by the jumper) and if the CH2 wire is missing (the shunt ties IN- to
+ * POW). CH1 and CH3 would add the drop of the load or read the charger if their shunt opened.
+ *
+ * @param shunt,bus  Raw registers, index 0 = CH1. A channel below 1 V is not connected.
  */
-bool batteryCurrentMa(bool charge_ok, float charge_ma, bool load_ok, float load_ma, float &net_ma);
+PowerValues powerFromIna3221(const uint16_t (&shunt)[3], const uint16_t (&bus)[3], float shunt_mohm);
+
+/**
+ * @brief Panel voltage in tenths of a volt from the divider on the ADC pin.
+ * @param raw            Averaged raw reading: at full scale the voltage is unknown.
+ * @param millivolts     The same reading, calibrated. 0 with a raw value well above 0 means that the
+ *                       calibration failed.
+ * @param divider_ratio  Panel voltage / pin voltage.
+ * @return false if the value is not valid. 0 is valid: it is night, or there is no panel.
+ */
+bool panelDecivolts(int raw, int millivolts, float divider_ratio, float &decivolts);
 
 }  // namespace logic

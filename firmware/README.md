@@ -102,7 +102,7 @@ Letto a ogni accensione o reset (non ai risvegli dal deep sleep). `;` e `#` iniz
 | Sezione | Chiave | Default | Limiti | Note |
 |---------|--------|---------|--------|------|
 | station | `id` | ws-01 | 1-12 caratteri `A-Z a-z 0-9 - _` | unico per stazione |
-| station | `interval_s` | 600 | 60-86400 | alzato da solo se supera l'1% di duty cycle (78 s a SF7) |
+| station | `interval_s` | 600 | 60-86400 | alzato da solo se supera l'1% di duty cycle (80 s a SF7) |
 | sensors | `rain_mm_per_pulse` | 0.4743 | 0.01-10 | inviato alla base nel campo `rk` |
 | sensors | `wind_mps_per_hz` | 0.667 | 0.001-20 | |
 | sensors | `wind_window_ms` | 3000 | 1000-10000 | incide sul consumo |
@@ -175,6 +175,28 @@ Il tempo morto di 2 ms copre entrambi i casi.
 inaffidabile, senza che il firmware se ne accorga. Non c'è un controllo automatico: per vedere se R10
 c'è bisognerebbe confrontarla col pull-down interno (45 kohm tipici, senza limiti dichiarati), e 100k
 contro 45k danno circa 1 V, sotto la soglia di livello alto (2,5 V): i due casi si leggono uguali.
+
+### Alimentazione: INA3221 e pannello (D-045)
+
+Sul modulo CJMCU-3221 i tre IN+ sono uniti su POW: una corrente che esce da POW è positiva.
+
+| Campo | Origine | Segno |
+|-------|---------|-------|
+| `iload` | CH1 | consumo della stazione, positivo |
+| `ibat` | CH2 | positivo in carica, negativo in scarica |
+| `ipan` | -CH3 | corrente data dal caricatore, lato batteria: non è la corrente del pannello |
+| `vbat` | tensione di CH2 | |
+| `vp` | GPIO4 con partitore | decimi di volt via radio, volt su MQTT |
+
+- `vbat` si legge su CH2 perché l'INA3221 la misura su IN-, cioè direttamente sul polo della batteria. Resta
+  valida se un jumper POW-CHx scavalca lo shunt e se manca il filo CH2 (lo shunt lega IN- a POW).
+- Se funziona tutto, `ipan` = `ibat` + `iload`, a meno degli errori di misura: utile al collaudo.
+- Con il jumper POW-CHx inserito e il modulo montato la corrente di quel canale risulta circa 0. Lo stesso
+  se manca un filo CHx: il firmware non può distinguerlo da una corrente nulla.
+- `vp`: il rapporto del partitore è la costante `VPAN_DIVIDER` in `station/config/pins.h`, **provvisoria**
+  (11, cioè 1 Mohm + 100 kohm) finché il PCB non è definitivo. L'errore dell'ADC, 40 mV secondo il datasheet, vale
+  0,44 V sul pannello con questo rapporto. Servono 100 nF tra GPIO4 e GND: senza, il partitore ad alta
+  impedenza darebbe letture basse. Valore 0 = notte o pannello scollegato; fuori scala = campo omesso.
 
 ### Pioggia
 

@@ -35,9 +35,9 @@ def main() -> int:
     checks += [("pin " + name, pins.get(name), gpio) for gpio, name in rows]
     checks.append(("number of pins", len(pins), len(rows)))
 
-    # Pins that must stay untouched: strapping, RGB LED (8: never high, it would feed the unpowered
+    # Pins that must stay untouched: strapping (4 is allowed as an analog input, D-045), RGB LED (8: never high, it would feed the unpowered
     # CP2102N), USB, UART0.
-    banned = {"4", "5", "8", "9", "12", "13", "15", "16", "17"}
+    banned = {"5", "8", "9", "12", "13", "15", "16", "17"}
     checks.append(("reserved pins in pins.h", sorted(banned & set(pins.values())), []))
     # The version is sent in the frame: protocol::kVersionSize limits it to 14 characters.
     version = configparser.ConfigParser(interpolation=None, strict=False)

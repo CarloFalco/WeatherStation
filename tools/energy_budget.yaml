@@ -22,7 +22,7 @@ autoscarica:             # solo casi riportati, non entra nella verifica dei lim
   protezione_pct_mese:
     v: 3.0
     tipo: stima
-    fonte: "Battery University BU-802b: il circuito di protezione aggiunge circa 3 % al mese. Valore generico per i pacchi: include la voce protezione_cella (piccolo doppio conteggio prudente); quello di una cella 1S va preso dal suo datasheet (modello non confermato)."
+    fonte: "Battery University BU-802b: il circuito di protezione aggiunge circa 3 % al mese. Valore generico per i pacchi, usato solo nel caso riportato cella+protez.: conta di nuovo la voce protezione_cella (piccolo doppio conteggio prudente)."
 
 radio:                   # docs/spec/03-protocollo-lora.md
   sf: {v: 7, tipo: spec, fonte: "spec 03"}
@@ -31,9 +31,9 @@ radio:                   # docs/spec/03-protocollo-lora.md
   preambolo: {v: 8, tipo: spec, fonte: "spec 03"}
   crc: {v: 1, tipo: spec, fonte: "spec 03: CRC attivo"}
   header_esplicito: {v: 1, tipo: spec, fonte: "SX1276 LoRa, header esplicito (default RadioLib)"}
-  payload_max_byte: {v: 250, tipo: spec, fonte: "spec 03: <= 250 byte (D-032)"}
+  payload_max_byte: {v: 255, tipo: spec, fonte: "spec 03: <= 255 byte (D-045)"}
 
-payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"rk":0.4743,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3}'
+payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"rk":0.4743,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3,"vp":62}'
 ack_esempio: '{"type":"ack","id":"ws-01","seq":1}'
 
 correnti_ma:
@@ -74,7 +74,7 @@ correnti_ma:
   caricatore_quiescente:
     v: 0.030
     tipo: datasheet
-    fonte: "CN3791 Rev 1.0 (solo cinese), sezione corrente della batteria in sleep, p. 9, letta tramite docs/riferimenti/README.md: ~9 uA su BAT/CSP + ~21 uA verso VCC senza diodo D1 = ~30 uA; con D1 meno. Modulo reale non noto (parametri.yaml: caricatore.da_confermare): uso 30 uA. E' la voce di riposo piu' grande."
+    fonte: "CN3791 Rev 1.0 (solo cinese), sezione corrente della batteria in sleep, p. 9, letta tramite docs/riferimenti/README.md: ~9 uA su BAT/CSP + ~21 uA verso VCC senza diodo D1 = ~30 uA; con D1 meno. Ora il chip e' sul PCB (D-044), ma lo schema definitivo (D1 presente o no) non c'e' ancora: PROVVISORIO, tengo 30 uA, il caso senza D1. E' la voce di riposo piu' grande."
   ina3221_ingressi_spenta:
     v: 0.0015
     tipo: datasheet
@@ -84,11 +84,11 @@ correnti_ma:
     peggiore: 0.0001
     tipo: stima
     fonte: "hardware/scripts/calcoli.py: Q2 + Q3 spenti a 25 C"
-  diodi_1n4148:
-    v: 0.00001
+  diodi_bav99:
+    v: 0.00005
     peggiore: 0.00005
-    tipo: stima
-    fonte: "hardware/scripts/calcoli.py: D2 + D4 in inversa (1N4148: 25 nA a 20 V)"
+    tipo: datasheet
+    fonte: "BAV99, Diodes Incorporated DS12007 Rev. 30-2 (www.diodes.com/assets/Datasheets/ds12007.pdf), Electrical Characteristics: IR massima 25 nA a VR = 20 V, 25 C. Due linee sempre alimentate (RAIN, BTN_RESET), un diodo in inversa ciascuna: numero PROVVISORIO, da confermare con lo schema D-044. A 150 C sale a 30 uA (VR = 25 V)"
   mosfet_gate:
     v: 0.0
     peggiore: 0.0001
@@ -103,7 +103,7 @@ correnti_ma:
     v: 0.003
     peggiore: 0.006
     tipo: stima
-    fonte: "hardware/scripts/calcoli.py: protezione della cella 18650, ASSUNTO (cella non confermata)"
+    fonte: "PROVVISORIO: 3 uA (6 nel caso peggiore) ASSUNTI in hardware/scripts/calcoli.py. La protezione va sul PCB (D-044) ma il chip non e' ancora scelto: sostituire col valore del suo datasheet. Con una cella gia' protetta si aggiunge la sua"
   bme280_misura:
     v: 0.714
     tipo: datasheet
@@ -151,9 +151,9 @@ durate_s:
     tipo: stima
     fonte: "BME280 avvio 2 ms max (Table 1 p. 8), AS5600 power-up 10 ms max (Figure 10 p. 9), INA3221 recupero 40 us (p. 11); sonda con 555: stima ~50 ms. Valore prudente; CPU in light sleep."
   letture:
-    v: 0.045
+    v: 0.048
     tipo: stima
-    fonte: "Driver BME280 proprio (nessuna attesa fissa di 110 ms come nella libreria Adafruit): attesa 11 ms per la misura (9,3 ms massimi, datasheet sez. 9.1) + circa 1 ms di I2C; INA3221 media 4 campioni = 4 x 6 x 1,1 = 26 ms in parallelo, letta ogni 5 ms; ADC 32 campioni circa 3 ms; margine. CPU contata attiva anche nei delay() (prudente). Da misurare."
+    fonte: "Driver BME280 proprio (nessuna attesa fissa di 110 ms come nella libreria Adafruit): attesa 11 ms per la misura (9,3 ms massimi, datasheet sez. 9.1) + circa 1 ms di I2C; INA3221 media 4 campioni = 4 x 6 x 1,1 = 26 ms in parallelo, letta ogni 5 ms; ADC sonda 32 campioni e pannello 32 conversioni, circa 6 ms; margine. CPU contata attiva anche nei delay() (prudente). Da misurare."
   misura_bme280:
     v: 0.0133
     tipo: datasheet

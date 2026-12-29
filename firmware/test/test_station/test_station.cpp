@@ -58,8 +58,10 @@ static void powerOn() {
     setIna(0x0F, 1);
     setIna(2, 500 * 8);  // CH1: 4 V
     setBattery(3.98f);
-    setIna(1, 12 * 8);  // CH1: 4.8 mA load
-    setIna(3, 0);       // CH2: no charge
+    setIna(1, 12 * 8);   // CH1: 4.8 mA to the load
+    setIna(3, -12 * 8);  // CH2: the same from the battery
+    setIna(5, 0);        // CH3: charger off
+    setIna(6, 500 * 8);
 }
 
 /// Run setup() once with the globals as after a reset. Time awake is measured from the reset.
@@ -172,6 +174,12 @@ void test_normal_cycle() {
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 90.0f, t.wd.value);
     TEST_ASSERT_FLOAT_WITHIN(0.02f, 3.98f, t.vbat.value);
     TEST_ASSERT_FLOAT_WITHIN(0.1f, -5.0f, t.ibat.value);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 5.0f, t.iload.value);
+    TEST_ASSERT_TRUE(t.ipan.present);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, t.ipan.value);
+    TEST_ASSERT_EQUAL_FLOAT(62.0f, t.vp.value);
+    TEST_ASSERT_FALSE(board.pin[pins::VPAN_ADC].pull_up || board.pin[pins::VPAN_ADC].pull_down);
+    TEST_ASSERT_FALSE(board.pin[pins::VPAN_ADC].output);
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 50.0f, t.soil.value);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.4743f, t.rk.value);
     TEST_ASSERT_TRUE(board.radio_asleep);
@@ -191,6 +199,28 @@ void test_period_is_fixed() {
     }
     TEST_ASSERT_EQUAL(20, board.sent.size());
     TEST_ASSERT_EQUAL_UINT32(20, lastFrame().seq);
+}
+
+/// Charging by day: signs from the registers to the frame.
+void test_charging() {
+    setIna(5, -1000 * 8);  // 400 mA from the charger into POW
+    setIna(3, 988 * 8);    // 395 mA into the battery
+    cycle(6 * kSec);
+    const protocol::Telemetry t = lastFrame();
+    TEST_ASSERT_FLOAT_WITHIN(0.6f, 400.0f, t.ipan.value);
+    TEST_ASSERT_FLOAT_WITHIN(0.6f, 395.0f, t.ibat.value);
+    TEST_ASSERT_FLOAT_WITHIN(0.6f, 5.0f, t.iload.value);
+}
+
+void test_panel_voltage_out_of_range_is_omitted() {
+    board.panel_v = 0.0f;
+    cycle();
+    TEST_ASSERT_TRUE(lastFrame().vp.present);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, lastFrame().vp.value);
+    board.panel_v = 40.0f;
+    sleepUntilWake();
+    cycle();
+    TEST_ASSERT_FALSE(lastFrame().vp.present);
 }
 
 void test_low_battery() {
@@ -793,6 +823,8 @@ int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_normal_cycle);
     RUN_TEST(test_period_is_fixed);
+    RUN_TEST(test_charging);
+    RUN_TEST(test_panel_voltage_out_of_range_is_omitted);
     RUN_TEST(test_low_battery);
     RUN_TEST(test_bme280_goes_silent_at_any_point);
     RUN_TEST(test_bme280_status_bits_never_clear);

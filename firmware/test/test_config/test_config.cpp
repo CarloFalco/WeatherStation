@@ -146,7 +146,7 @@ void test_cycle_deadline() {
     Config c;
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(15000, logic::cycleDeadlineMs(c));
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(20000, logic::cycleDeadlineMs(c));
-    TEST_ASSERT_EQUAL_UINT32(15568, logic::cycleDeadlineMs(c));  // stated in the README
+    TEST_ASSERT_EQUAL_UINT32(15598, logic::cycleDeadlineMs(c));  // stated in the README
 }
 
 void test_pulse_mirror() {
@@ -219,7 +219,7 @@ void test_period_respects_duty_cycle() {
     Config c;
     TEST_ASSERT_EQUAL_UINT32(600, logic::effectivePeriodS(c));
     c.interval_s = 60;
-    TEST_ASSERT_EQUAL_UINT32(78, logic::effectivePeriodS(c));  // 2 x 389.4 ms at 1 %
+    TEST_ASSERT_EQUAL_UINT32(80, logic::effectivePeriodS(c));  // 2 x 399.6 ms at 1 %
     c.interval_s = 600;
     c.spreading_factor = 12;
     TEST_ASSERT_GREATER_THAN_UINT32(1400, logic::effectivePeriodS(c));

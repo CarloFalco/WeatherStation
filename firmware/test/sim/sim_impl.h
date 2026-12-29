@@ -131,10 +131,16 @@ int digitalRead(int pin) {
     sim::advance(1);
     return board.pin[pin].level ? HIGH : LOW;
 }
-int analogRead(int) {
+uint32_t analogReadMilliVolts(int pin) {
     sim::maybeHang(sim::kHangAdc);
     sim::advance(50);
-    return board.soil_raw;
+    const float mv = pin == pins::VPAN_ADC ? board.panel_v * 1000.0f / pins::VPAN_DIVIDER : 0.0f;
+    return static_cast<uint32_t>(mv < 3300.0f ? mv : 3300.0f);
+}
+int analogRead(int pin) {
+    sim::maybeHang(sim::kHangAdc);
+    sim::advance(50);
+    return pin == pins::SOIL_ADC ? board.soil_raw : static_cast<int>(analogReadMilliVolts(pin) * 4095 / 3300);
 }
 uint32_t esp_random() {
     static uint32_t x = 2463534242u;

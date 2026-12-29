@@ -347,25 +347,14 @@ WindResult sampleWind(const logic::Config &c, bool bus_ok) {
 
 /// Fill the electrical fields from one INA3221 reading.
 void setPower(protocol::Telemetry &t, const drivers::Ina3221Reading &ina, float shunt_mohm) {
-    // Spec 01: CH1 load, CH2 battery, CH3 panel.
-    // Below 1 V a channel is not wired: with a flat cell the station would be off.
-    const float volts = logic::ina3221BusVolts(ina.bus[1]);
-    const bool battery_ok = volts > 1.0f;
-    const bool load_ok = logic::ina3221BusVolts(ina.bus[0]) > 1.0f;
-    const float charge_ma = logic::ina3221CurrentMa(ina.shunt[1], shunt_mohm);
-    const float load_ma = logic::ina3221CurrentMa(ina.shunt[0], shunt_mohm);
-    if (battery_ok) {
-        t.vbat.set(volts);
-        t.soc.set(logic::batterySoc(volts));
+    const logic::PowerValues p = logic::powerFromIna3221(ina.shunt, ina.bus, shunt_mohm);
+    if (p.vbat_ok) {
+        t.vbat.set(p.vbat);
+        t.soc.set(logic::batterySoc(p.vbat));
     }
-    if (load_ok) {
-        t.iload.set(load_ma);
-    }
-    float net_ma = 0.0f;
-    if (logic::batteryCurrentMa(battery_ok, charge_ma, load_ok, load_ma, net_ma)) {
-        t.ibat.set(net_ma);
-    }
-    t.ipan.set(logic::ina3221CurrentMa(ina.shunt[2], shunt_mohm));
+    if (p.ibat_ok) t.ibat.set(p.ibat);
+    if (p.iload_ok) t.iload.set(p.iload);
+    if (p.ipan_ok) t.ipan.set(p.ipan);
 }
 
 /**
@@ -375,6 +364,7 @@ void setPower(protocol::Telemetry &t, const drivers::Ina3221Reading &ina, float 
 bool measure(protocol::Telemetry &t) {
     const logic::Config &c = g_state.config;
     g_rail.on();
+    runPhase(Phase::Soil, [] { drivers::prepareAnalog(pins::VPAN_ADC); });  // recovers during the settling
     g_sleeper.sleepUntil(esp_timer_get_time() + drivers::kRailSettleUs);
     bool bus_ok = false;
     runPhase(Phase::Bus, [&] { bus_ok = g_rail.beginBus(); });
@@ -399,12 +389,17 @@ bool measure(protocol::Telemetry &t) {
     if (logic::batteryBlocksCycle(t.vbat.present, t.vbat.value, g_state.battery_was_low, g_state.blind_low_cycles)) {
         return false;
     }
-    runPhase(Phase::Soil, [&] {
+    runPhase(Phase::Soil, [&] {  // both ADC inputs
         float soil = 0.0f;
         const int raw = drivers::readSoilRaw(pins::SOIL_ADC);
         LOG("bus %d, soil raw %d, vbat %.2f\n", bus_ok, raw, static_cast<double>(t.vbat.value));
         if (logic::soilPercent(raw, c.soil_raw_dry, c.soil_raw_wet, c.soil_raw_min, soil)) {
             t.soil.set(soil);
+        }
+        const drivers::AnalogReading panel = drivers::readAnalog(pins::VPAN_ADC);
+        float decivolts = 0.0f;
+        if (logic::panelDecivolts(panel.raw, panel.millivolts, pins::VPAN_DIVIDER, decivolts)) {
+            t.vp.set(decivolts);
         }
     });
     runPhase(Phase::Wind, [&] {

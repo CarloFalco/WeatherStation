@@ -62,7 +62,7 @@ private:
 
 /**
  * @brief Build the JSON published on meteo/<id>/state: the fields of @p t plus rssi, snr and
- *        rain_total (cumulative, computed by the gateway).
+ *        rain_total (cumulative, computed by the gateway); "vp" is converted to volts.
  * @return Length, or 0 if it does not fit.
  */
 size_t buildStateJson(const protocol::Telemetry &t, float rssi_dbm, float snr_db, double rain_total_mm,

@@ -19,8 +19,8 @@ constexpr uint8_t kSyncWord = 0x12;
 constexpr uint16_t kPreambleSymbols = 8;
 constexpr int8_t kTxPowerDbm = 14;
 
-/// Maximum telemetry payload length in bytes.
-constexpr size_t kMaxPayloadBytes = 250;
+/// Maximum telemetry payload length in bytes: the largest packet of the SX1276.
+constexpr size_t kMaxPayloadBytes = 255;
 /// ACK listening window opened by the station after each transmission.
 constexpr uint32_t kAckWindowMs = 600;
 /// Delay between reception of a frame and transmission of its ACK.
@@ -30,7 +30,7 @@ constexpr int kMaxTransmissions = 2;
 
 /**
  * Buffer sizes for id (12 characters) and firmware version (14, e.g. "4.0.0-alpha.12").
- * With every field at its longest the frame is 246 bytes long: see test_protocol.
+ * With every field at its longest the frame is exactly 255 bytes long: see test_protocol.
  */
 constexpr size_t kIdSize = 13;
 constexpr size_t kVersionSize = 15;
@@ -53,6 +53,7 @@ struct Telemetry {
     char fw[kVersionSize] = {0};
     uint32_t seq = 0;
     OptFloat t, rh, p, rain, rc, rk, ws, wg, wd, soil, vbat, soc, ibat, ipan, iload;
+    OptFloat vp;  ///< Panel voltage in tenths of a volt.
 };
 
 /// Static description of one measurement field.
@@ -64,7 +65,7 @@ struct FieldSpec {
     float max;                    ///< Largest legal value.
 };
 
-constexpr size_t kFieldCount = 15;
+constexpr size_t kFieldCount = 16;
 /// All the measurement fields, in transmission order.
 extern const FieldSpec kFields[kFieldCount];
 
@@ -77,7 +78,7 @@ enum class DecodeError : uint8_t {
     BadId,       ///< "id" missing or invalid.
     BadVersion,  ///< "fw" missing or invalid.
     BadSeq,      ///< "seq" missing, zero or not an unsigned integer.
-    BadField,    ///< A measurement is not a number, is out of range, or rc is not an integer.
+    BadField,    ///< A measurement is not a number, is out of range, or rc/vp is not an integer.
 };
 
 /// Printable name of a decode result.

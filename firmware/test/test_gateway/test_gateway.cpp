@@ -349,6 +349,20 @@ void test_state_reports_only_the_new_rain() {
     TEST_ASSERT_EQUAL(40003, doc["rc"].as<int>());
 }
 
+/// "vp" is optional (older stations) and is published in volts.
+void test_panel_voltage_in_volts() {
+    for (const bool present : {true, false}) {
+        StationTable tab;
+        protocol::Telemetry t = frame("a", 3);
+        if (present) t.vp.set(62);
+        TEST_ASSERT_TRUE(isNew(tab, t, 0));
+        JsonDocument doc;
+        TEST_ASSERT_FALSE(deserializeJson(doc, tab.find("a")->state));
+        TEST_ASSERT_EQUAL(!present, doc["vp"].isUnbound());
+        if (present) TEST_ASSERT_FLOAT_WITHIN(1e-3f, 6.2f, doc["vp"].as<float>());
+    }
+}
+
 /// The largest frame accepted by the decoder must fit in the MQTT buffer.
 void test_state_json_worst_case_fits() {
     protocol::Telemetry t = frame("123456789012", 4294967295u);
@@ -422,6 +436,7 @@ int main(int, char **) {
     RUN_TEST(test_rain_unknown_after_station_restart);
     RUN_TEST(test_state_reports_only_the_new_rain);
     RUN_TEST(test_state_json);
+    RUN_TEST(test_panel_voltage_in_volts);
     RUN_TEST(test_state_json_worst_case_fits);
     RUN_TEST(test_discovery_covers_every_field);
     RUN_TEST(test_discovery_payloads);

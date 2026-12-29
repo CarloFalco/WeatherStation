@@ -27,7 +27,7 @@ PARAMS_FILE = ROOT / "config" / "parametri.yaml"
 DAYS_PER_MONTH = 30.4375
 # Items of "correnti_ma" that flow all the time, as seen by the battery.
 REST_ITEMS = ("esp_deep_sleep", "mcp1700_iq", "sx1276_sleep", "caricatore_quiescente", "ina3221_ingressi_spenta",
-              "bjt_spenti", "diodi_1n4148", "mosfet_gate", "condensatori_perdita", "protezione_cella")
+              "bjt_spenti", "diodi_bav99", "mosfet_gate", "condensatori_perdita", "protezione_cella")
 
 
 def toa_s(payload_bytes: int, r: dict) -> float:
