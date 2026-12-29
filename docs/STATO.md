@@ -20,7 +20,7 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | verificatore PASS; correzioni applicate, da riverificare insieme alla fase 3 |
-| Fase 3: PCB | pcb-engineer | `hardware/` | nuova scheda 100x121 mm con morsetti a vite (D-036), DRC 0 errori alle 23:39 del 28/12; manca il rapporto dell'agente, poi verifica indipendente completa. NON ordinare |
+| Fase 3: PCB | pcb-engineer | `hardware/` | scheda 100x121 mm con morsetti (D-036) consegnata, meccanica definitiva in `cc7fc45`; verifica indipendente completa in corso. NON ordinare |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (76 controlli); verificatore insieme alla base |
 | Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | B4, B5, M1-M6 corretti, gestione guasti semplificata; `check.py` verde (126 test native); terza verifica in corso |
 | Fase 4b: CAD base | cad-engineer | `cad/` | adattamento alla nuova `hardware/meccanica.yaml` in corso, poi check completo e render |

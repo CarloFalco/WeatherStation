@@ -64,6 +64,7 @@ Usa cappucci da almeno 2 A.
 |--------|-------------|
 | Batteria invertita su J24 o J10 | la scheda è protetta da Q1; **caricatore e INA3221 possono guastarsi** |
 | Pannello invertito su J19 | la scheda non ne risente; caricatore e INA3221 possono guastarsi |
+| Caricatore, ingresso invertito su J21 | la scheda non ne risente; il caricatore può guastarsi |
 | Caricatore, uscita invertita su J22 | **corto della batteria attraverso il caricatore**: guasto e surriscaldamento possibili |
 | Caricatore, ingresso e uscita scambiati (J21 con J22) | non carica; il caricatore può guastarsi |
 | Filo "-" collegato al GND della scheda | tutto sembra funzionare, ma la protezione da inversione non c'è più |

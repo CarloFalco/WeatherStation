@@ -24,7 +24,7 @@ Dalla radice del repository. Se KiCad non è nel percorso utente predefinito, im
 .venv\Scripts\python.exe hardware\scripts\build_pcb.py --sbroglia    # come il primo, ma rilancia Freerouting (tracciato nuovo da riverificare)
 ```
 Senza `--esporta` il `.kicad_pcb` viene cancellato e ricostruito: le modifiche fatte a mano si perdono.
-Dopo l'import delle piste `gen_pcb.py` applica i ritocchi: posizione di C4 e via GND di cucitura vicino a J17. Se piazzamento o netlist cambiano, lo script chiede `--sbroglia`.
+Dopo l'import delle piste `gen_pcb.py` aggiunge le via GND di cucitura vicino a J17. Se piazzamento o netlist cambiano, lo script chiede `--sbroglia`.
 Su questo PC `kicad-cli` a volte si blocca a CPU ferma, a prescindere dai file: gli script lo terminano e riprovano.
 
 ERC: 0 errori, 0 warning, nessuna esclusione. I quattro PWR_FLAG (VBAT, 3V3, 3V3_SW, GND) sono necessari perché quelle reti
