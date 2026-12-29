@@ -62,7 +62,7 @@
 Minuteria e parti meccaniche: [`../cad/STAMPA.md`](../cad/STAMPA.md) (da aggiornare).
 
 **Attrezzi:** saldatore a punta fine, stagno sottile, flussante, treccia dissaldante, pinzette, lente, tronchesi, tester (continuità, diodi, volt, ohm, µA, mA), calibro, cacciaviti, crimpatrice (JST, RJ, puntalini), PC con PlatformIO, cavo USB.
-**Alimentatore da banco** regolabile, con limite di corrente e uscita flottante: serve per le prove della fase 2.
+**Alimentatore da banco** regolabile, con limite di corrente e uscita flottante, e **una resistenza da 1 k (1/4 W)** con due cavetti: servono per le prove della fase 2.
 
 ## Fase 1: saldatura del PCB
 
@@ -175,7 +175,7 @@ Dal più basso al più alto. Misura ogni resistenza prima di saldarla.
 | VBAT, 3V3, 3V3_SW, POW verso GND | nessun corto stabile (un bip breve è un condensatore) |
 | J19 "+" e GND | nessun corto |
 | J10 "+" e J10 "-" | nessun corto |
-| J10 "-" e GND | **nessuna continuità** |
+| J10 "-" e GND (misura con POW a 0 V) | **nessuna continuità** |
 | Centro di J27 e GND | nessun corto |
 | Pin 9 di U6 (ANA) e centro di J27 | continuità |
 
@@ -186,18 +186,23 @@ Controlla a vista, con la lente, tutti i pin di U3, U4, U5, U6.
 L'alimentatore fa la parte della cella. Prepara un cavo JST XH; **controlla la polarità col tester** prima di innestarlo.
 
 1. Cappucci su **JP5 e JP6**. JP8 aperto. JP1 chiuso. DevKit assente. Nulla su J19.
-2. Alimentatore a **3,7 V**, limite di corrente basso. Collega a J10.
+2. **Collega l'antenna**: il modulo radio riceve i 3,3 V.
+3. Collega la **1 k fra VBAT e GND**. Senza, i condensatori (circa 240 µF) nascondono lo scatto per minuti. Sulla scheda ci saranno piazzole per questo carico: da completare con il PCB.
+4. Alimentatore a **3,7 V**, limite **50-100 mA**. Collega a J10.
 
 | Punto (verso GND) | Atteso |
 |-------------------|--------|
 | POW, VBAT | circa 3,7 V |
 | 3V3 | 3,23-3,37 V (datasheet MCP1700, ±2%) |
 | 3V3_SW | circa 0 V |
-| fra i due pin di JP8 | circa 0 V (protezione chiusa) |
+| fra i due pin di JP8 (reti BAT_N e P_N) | circa 0 V (protezione chiusa) |
 
-3. **Scarica eccessiva:** abbassa piano la tensione. Intorno a **2,3-2,5 V** (più 0,02-0,04 V) la protezione apre: la tensione fra i pin di JP8 sale nettamente e VBAT crolla. Risali: deve riprendere intorno a **2,9-3,1 V**.
-4. **Carica eccessiva** (facoltativa): sali piano fino a **4,4 V, mai oltre**. Intorno a 4,25-4,35 V la protezione blocca solo la carica: la scheda resta accesa e fra i pin di JP8 compaiono pochi decimi di volt. Sotto circa 4,1 V torna a 0.
-5. Se non succede quanto scritto, **non collegare la batteria**: controlla U4, Q7, Q8, R31, R32, R36.
+I punti di misura su BAT_N, P_N e VPV saranno sulla scheda: da completare con il PCB.
+
+5. **Scarica eccessiva:** abbassa piano la tensione. Intorno a **2,3-2,5 V** (più 0,02-0,04 V) la protezione apre: la tensione fra i pin di JP8 sale nettamente e VBAT crolla. Risali: col DW01A di H&M Semi deve riprendere intorno a **2,9-3,1 V**. Altri produttori possono richiedere il caricatore. Se non riprende, chiudi JP8 per un istante, con l'alimentatore limitato in corrente.
+6. **Carica eccessiva** (facoltativa): sali piano fino a **4,4 V, mai oltre**. Intorno a 4,27-4,39 V la protezione blocca solo la carica: la scheda resta accesa e fra i pin di JP8 compaiono pochi decimi di volt. Sotto circa 4,1 V torna a 0; con il carico collegato può riprendere anche prima.
+7. Se non succede quanto scritto, **non collegare la batteria**: controlla U4, Q7, Q8, R31, R32, R36.
+8. Spegni, stacca l'alimentatore e togli la 1 k.
 
 Non provare il corto circuito né la batteria invertita.
 
@@ -206,11 +211,11 @@ Non provare il corto circuito né la batteria invertita.
 L'alimentatore fa la parte del pannello. **Togli prima l'alimentatore da J10: mai due alimentatori insieme** (e mai la batteria).
 
 1. Cappucci su **JP5, JP6, JP7**. JP9 **aperto**. NTC collegata a J26, a temperatura ambiente.
-2. Alimentatore a **7,5 V** (circa la tensione a vuoto stimata del pannello), limite di corrente basso. + su J19 "+".
+2. Antenna collegata. Alimentatore a **7,5 V** (circa la tensione a vuoto stimata del pannello), limite **200-300 mA**. + su J19 "+".
 3. POW deve stare fra circa **4,0 e 4,2 V** (può oscillare, massimo 4,6 V): senza batteria è normale.
-4. Spegni, aspetta che POW scenda a circa 0, **stacca la NTC**, riaccendi: POW deve restare circa 0 (carica bloccata).
-5. Facoltativo: NTC chiusa in un sacchetto, in acqua e ghiaccio: la carica si blocca (circa 1,6 °C) e riprende scaldandola (circa 3,7 °C).
-6. Spegni e ricollega la NTC. **Togli i cappucci** JP5, JP6, JP7 (lasciali solo se non userai l'INA3221).
+4. Spegni. Collega la **1 k fra POW e GND**. Aspetta che POW scenda a circa 0, **stacca la NTC**, riaccendi: POW deve restare circa 0 (carica bloccata).
+5. Facoltativo: NTC chiusa in un sacchetto, in acqua e ghiaccio: mescola e aspetta. La carica si blocca (circa 1,6 °C) e riprende scaldandola (circa 3,7 °C). La tolleranza minima è 0,3 °C: un mancato blocco, da solo, non prova un guasto.
+6. Spegni, ricollega la NTC e togli la 1 k. **Togli i cappucci** JP5, JP6, JP7 (lasciali solo se non userai l'INA3221).
 
 I valori di corrente e i LED si controllano con la batteria vera (collaudo P-02).
 

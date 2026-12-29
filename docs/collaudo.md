@@ -35,20 +35,20 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
 - **Esito:** [ ] OK [ ] NO — note: ________
 
 ### S-02 Corti
-- **Passi:** manuale fase 2.1.
+- **Passi:** manuale fase 2.1. La continuità fra "-" di J10 e GND si misura con POW a 0 V.
 - **Atteso:** nessun corto; J10 "-" senza continuità col GND; ANA collegato a J27.
 - **Esito:** [ ] OK [ ] NO
 
 ### S-03 Regolatore e protezione della cella
-- **Strumenti:** alimentatore limitato in corrente su J10, tester.
-- **Passi:** manuale fase 2.2.
-- **Atteso:** 3V3 3,23-3,37 V; 3V3_SW circa 0; scarica eccessiva fra 2,3 e 2,5 V (più 0,02-0,04), ripresa fra 2,9 e 3,1 V; carica eccessiva fra 4,25 e 4,35 V, ripresa fra 4,05 e 4,15 V (datasheet DW01A).
+- **Strumenti:** alimentatore su J10 con limite 50-100 mA, resistenza 1 k fra VBAT e GND, antenna collegata, tester.
+- **Passi:** manuale fase 2.2. Punti BAT_N e P_N: da completare con il PCB.
+- **Atteso:** 3V3 3,23-3,37 V; 3V3_SW circa 0; scarica eccessiva fra 2,3 e 2,5 V (più 0,02-0,04), ripresa fra 2,9 e 3,1 V col DW01A H&M (se non riprende: JP8 chiuso per un istante, con alimentatore limitato); carica eccessiva fra 4,27 e 4,39 V, ripresa circa 4,1 V o prima, con il carico.
 - **Esito:** [ ] OK [ ] NO — 3V3 ____ stacco ____ ripresa ____ carica ____
 
 ### S-04 Caricatore e blocco del freddo
-- **Strumenti:** alimentatore limitato in corrente su J19, tester.
-- **Passi:** manuale fase 2.3.
-- **Atteso:** POW fra circa 4,0 e 4,2 V (max 4,6); con NTC staccata POW circa 0; col ghiaccio blocco a circa 1,6 °C (0,3-2,9), ripresa a circa 3,7 °C (2,5-5,0).
+- **Strumenti:** alimentatore su J19 con limite 200-300 mA, resistenza 1 k fra POW e GND, antenna collegata, tester.
+- **Passi:** manuale fase 2.3. Punto VPV: da completare con il PCB.
+- **Atteso:** POW fra circa 4,0 e 4,2 V (max 4,6); con NTC staccata POW circa 0; col ghiaccio blocco a circa 1,6 °C (0,3-2,9), ripresa a circa 3,7 °C (2,5-5,0). Acqua e ghiaccio: mescola e aspetta. Un mancato blocco, da solo, non prova un guasto (tolleranza minima 0,3 °C).
 - **Esito:** [ ] OK [ ] NO — POW ____
 
 ### S-05 Modulo INA3221
@@ -72,7 +72,7 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
 - **Esito:** [ ] OK [ ] NO — V = ______
 
 ### S-09 Negativi separati, a cablaggio fatto
-- **Passi:** tutto cablato, **fusibile estratto, pannello staccato**: continuità fra il "-" di J10 e il punto GND. Nessun filo sui pin GND accanto ai canali dell'INA3221.
+- **Passi:** tutto cablato, **fusibile estratto, pannello staccato**: con **POW a 0 V** (misuralo prima), continuità fra il "-" di J10 e il punto GND. Nessun filo sui pin GND accanto ai canali dell'INA3221.
 - **Atteso:** nessuna continuità.
 - **Esito:** [ ] OK [ ] NO
 
@@ -237,7 +237,7 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
   6. Togli il ponte senza cambiare portata.
   7. Leggi quando è stabile. Hai meno di 10 minuti.
   8. **Rimetti il ponte prima del ciclo successivo.** Altrimenti la scheda si riavvia o salta il fusibile del tester.
-- **Atteso:** **<= 80 µA** (spec 01). Calcolato: **30 µA tipici, 56 peggiori** (`hardware/README.md`); **44 µA** nel budget (`tools/energy_budget.py`, include circa 3 µA della protezione di una cella protetta, che qui non si misurano).
+- **Atteso:** **<= 80 µA** (spec 01). Calcolato: **30 µA tipici, 56 peggiori** (`hardware/README.md`).
 - **Esito:** [ ] OK [ ] NO — I = ______ µA
 
 ### C-02 Riposo con reed dell'anemometro chiuso
