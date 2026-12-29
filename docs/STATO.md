@@ -1,9 +1,9 @@
 # Stato del progetto
 
-Ultimo aggiornamento: 2026-12-28 — fase 0 chiusa; fasi 1, 2, 3 e 4 in parallelo su richiesta dell'utente.
+Ultimo aggiornamento: 2026-12-29 — fase 0 chiusa (`v4.0.0-alpha.1`); fasi 1 e 3 PASS; fasi 2 e 4 in chiusura; fase 5 iniziata.
 
-## Fase corrente
-Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget energetico preliminare (tag `v4.0.0-alpha.1`).
+## Fase 0 (chiusa)
+Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget energetico preliminare (tag `v4.0.0-alpha.1`). Per le fasi successive vedi "Lavori in parallelo".
 
 | Passo | Stato |
 |-------|-------|
@@ -24,6 +24,7 @@ Fase 0: archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, bu
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | completo, `cad/check.py` verde (76 controlli); verificatore insieme alla base |
 | Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | terza verifica su `b2adc64`: tutto chiuso tranne C1 (il tasto reset non riscrive `config.ini` dopo una lettura fallita); correzione di C1-C4 in corso, poi ripetere solo la prova `m1.cpp` e CI |
 | Fase 4b: CAD base | cad-engineer | `cad/` | adattamento alla nuova `hardware/meccanica.yaml` in corso, poi check completo e render |
+| Fase 5: manuale e collaudo | orchestratore | `docs/` | `manuale-montaggio.md` e `collaudo.md` scritti; mancano fase 9 e prove M sul contenitore definitivo, poi revisione finale |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
 | Strumento | Percorso |

@@ -34,7 +34,7 @@ uscita batteria -> [INA CH1] -> connettore VBAT del PCB -> fusibile ripristinabi
 - NESSUN boost a 5 V: nessun componente del progetto lo richiede.
 - Protezione da inversione di polarità con perdita minima (connettore polarizzato obbligatorio).
 - La scheda va alimentata sul lato MODULO, escludendo LDO, bridge USB e LED di bordo. La DevKit ha il jumper J5 che separa il modulo dalle periferiche: verificare sullo schema (versione indicata in serigrafia) da che lato di J5 si trova il pin 3V3 di J1. Se è sul lato periferiche, prevedere sul PCB un pad VMOD da collegare al lato modulo di J5.
-- Prevedere il jumper JP_PWR che scollega l'LDO del PCB: si apre quando si programma via USB (e si rimette J5).
+- Prevedere il jumper JP_PWR (sulla scheda: **JP1**) che scollega l'LDO del PCB: si apre quando si programma via USB (e si rimette J5).
 - Condensatori: quelli richiesti dal datasheet dell'LDO + 100-220 uF a bassa perdita vicino al modulo LoRa + 100 nF per ogni alimentazione.
 
 ## Ramo sensori commutato (3V3_SW)
