@@ -139,6 +139,20 @@ void test_pulse_mirror() {
     TEST_ASSERT_EQUAL_UINT32(0, m.recover());
 }
 
+/// C2: what is needed to transmit, and what may fall back to a default.
+void test_usable_configuration() {
+    Config c;
+    TEST_ASSERT_FALSE(parse("", c).usable());
+    TEST_ASSERT_FALSE(parse("[station]\ninterval_s = 600\n", c).usable());
+    TEST_ASSERT_FALSE(parse("[station]\nid = tetto nord\n", c).usable());
+    TEST_ASSERT_FALSE(parse("[station]\nid\n", c).usable());
+    TEST_ASSERT_FALSE(parse("[sensors]\nid = orto\n", c).usable());
+    TEST_ASSERT_TRUE(parse("[station]\nid = orto\n", c).usable());
+    TEST_ASSERT_FALSE(parse("[station]\nid = orto\n[sensors]\nrain_mm_per_pulse = 50\n", c).usable());
+    TEST_ASSERT_FALSE(parse("[station]\nid = orto\nrain_mm_per_pulse = 0.2\n", c).usable());
+    TEST_ASSERT_TRUE(parse("[station]\nid = orto\n[sensors]\nshunt_mohm = 0\nidx = 3\n", c).usable());
+}
+
 void test_unknown_keys_and_sections_are_ignored() {
     Config c;
     const auto r = parse("id = x\n[station]\nfoo = 1\n[wifi]\nssid = y\n", c);
@@ -235,6 +249,7 @@ int main(int, char **) {
     RUN_TEST(test_anemometer_pull_up);
     RUN_TEST(test_cycle_deadline);
     RUN_TEST(test_pulse_mirror);
+    RUN_TEST(test_usable_configuration);
     RUN_TEST(test_unknown_keys_and_sections_are_ignored);
     RUN_TEST(test_binary_garbage_is_harmless);
     RUN_TEST(test_degenerate_soil_calibration);

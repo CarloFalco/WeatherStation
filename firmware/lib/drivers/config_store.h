@@ -10,7 +10,7 @@ namespace drivers {
 enum class LoadResult : uint8_t {
     Loaded,   ///< File read.
     Missing,  ///< File system fine, no such file: the defaults are legitimate.
-    Error,    ///< File system or file not readable: the settings are unknown.
+    Error,    ///< File not readable, or without a valid id and rain calibration.
 };
 
 /// Load the configuration. @p out is changed only if the result is not Error.

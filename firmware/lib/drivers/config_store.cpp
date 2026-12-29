@@ -24,8 +24,12 @@ LoadResult loadConfig(logic::Config &out, logic::ConfigReport &report) {
         File f = LittleFS.open(kPath, "r");
         const size_t size = f ? f.size() : 0;
         if (f && size > 0 && size <= kMaxSize && f.readBytes(text, size) == size) {
-            report = logic::parseConfig(text, size, out);
-            result = LoadResult::Loaded;
+            logic::Config parsed;
+            report = logic::parseConfig(text, size, parsed);
+            if (report.usable()) {
+                out = parsed;
+                result = LoadResult::Loaded;
+            }
         }
         if (f) {
             f.close();

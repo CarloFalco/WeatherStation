@@ -18,9 +18,17 @@ private:
 
 class LittleFSFS {
 public:
-    bool begin(bool) {
+    bool begin(bool format_on_fail) {
         sim::maybeHang(sim::kHangFsRead);
         sim::advance(5000);
+        if (sim::board.flash_broken) {
+            return false;
+        }
+        if (sim::board.mount_fails && format_on_fail) {
+            sim::advance(2000000);
+            sim::board.config_file.clear();
+            sim::board.mount_fails = false;
+        }
         return !sim::board.mount_fails;
     }
     bool exists(const char *) { return !sim::board.config_file.empty(); }
@@ -29,6 +37,9 @@ public:
         const bool w = mode[0] == 'w';
         return File(w || (!sim::board.config_file.empty() && !sim::board.file_unreadable), w);
     }
-    bool rename(const char *, const char *) { return true; }
+    bool rename(const char *, const char *) {
+        sim::board.config_file = sim::board.temp_file;
+        return true;
+    }
 };
 extern LittleFSFS LittleFS;

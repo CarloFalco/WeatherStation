@@ -36,6 +36,8 @@ public:
     /// Phase in progress: the culprit if the station resets now.
     Phase current() const { return phase_; }
 
+    /// Forget the faults of one phase: someone asked for it explicitly.
+    void forgive(Phase p) { at(p) = Health{}; }
     /// The phase in progress failed or blocked the station.
     void fault();
     /// Once per cycle, before the first phase: the pauses get shorter.

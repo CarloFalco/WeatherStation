@@ -32,6 +32,7 @@ struct RetainedData {
     uint8_t blind_low_cycles = 0;  ///< Cycles skipped on that basis, without a new reading.
     uint8_t config_valid = 0;      ///< "config" comes from the file, or from legitimate defaults.
     uint8_t config_pending = 1;    ///< The file must still be read.
+    uint8_t config_write_pending = 0;  ///< The defaults asked with the button are not on file yet.
     Config config;
 };
 
@@ -39,7 +40,7 @@ struct RetainedData {
  * Version of RetainedData and PulseMirror. INCREASE IT whenever a member is added, removed, moved or
  * changes meaning: the old content is then discarded instead of being misread.
  */
-constexpr uint32_t kRetainedVersion = 3;
+constexpr uint32_t kRetainedVersion = 4;
 
 /// RetainedData plus integrity check. Must live in no-init memory: do not rely on constructors.
 struct RetainedBlock {

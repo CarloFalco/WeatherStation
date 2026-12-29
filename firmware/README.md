@@ -35,17 +35,20 @@ di lavoro di PlatformIO è `.pio/` nella radice del repository, non in `firmware
 un checksum sui sorgenti sotto `src_dir` e, con le librerie scaricate lì dentro, cancellava i binari
 degli altri ambienti a ogni build.
 
+C'è anche `dist/station-littlefs.bin`, l'immagine del file system con `data/config.ini`.
+
 **Versione**: si imposta solo in `platformio.ini`, sezione `[firmware]`, `version` (max 14 caratteri).
 
 ## Caricamento sulle schede (lo fa l'utente)
 
 Alimentare la DevKit da **una sola** sorgente: con USB collegato aprire JP_PWR sul PCB e
-rimettere il jumper J5; per il funzionamento dal PCB togliere J5 e chiudere JP_PWR (D-008).
+rimettere il jumper J5; per il funzionamento dal PCB togliere J5 e chiudere JP1 (D-008).
 Collegare l'antenna LoRa prima di accendere. Dalla cartella `firmware`:
 
 1. Stazione: controllare `data/config.ini`, poi
    `pio run -e station -t upload` e `pio run -e station -t uploadfs`.
    Dopo il collaudo ripetere il primo comando con `-e station-release`.
+   **Senza configurazione la stazione tace**: non basta caricare il firmware, serve anche `uploadfs`.
 2. Base: copiare `gateway/secrets.h.example` in `gateway/secrets.h`, compilarlo, poi
    `pio run -e gateway -t upload`.
    Con J5 tolto usare **solo** `station-release`: l'ambiente `station` tiene attiva la UART0
@@ -53,6 +56,28 @@ Collegare l'antenna LoRa prima di accendere. Dalla cartella `firmware`:
    messaggi della ROM disattivati; TX resta comunque alto dal reset all'avvio dell'applicazione
    (ROM e bootloader), e questo non si può evitare dal firmware.
 3. Log: `pio device monitor`. La stazione dorme quasi sempre: i messaggi compaiono al risveglio.
+
+### Dai binari della release
+
+`station-littlefs.bin` contiene la configurazione di default (id `ws-01`), sufficiente per una sola
+stazione. Con esptool 5 (scheda alimentata da USB, `PORTA` = per esempio COM5):
+
+```
+esptool --chip esp32c6 --port PORTA write-flash 0x0 station-release-firmware.factory.bin 0x310000 station-littlefs.bin
+```
+
+`0x310000` è l'inizio della partizione `spiffs` in `station/partitions.csv`. Per personalizzarla
+modificare `data/config.ini` e rigenerare l'immagine con `pio run -e station -t buildfs`
+(risultato in `.pio/build/station/littlefs.bin`), oppure caricarla direttamente con `-t uploadfs`.
+
+### La stazione non trasmette
+
+Non c'è un'indicazione luminosa: l'unico LED della scheda è su GPIO8, che non va usato, e la seriale è
+spenta in `station-release`. Per capire il motivo caricare l'ambiente `station` con J5 montato e leggere
+il log all'avvio:
+- `config result 2`: file system o file illeggibile, oppure senza un `id` e una taratura validi (la riga
+  riporta quanti valori sono stati respinti e il numero della prima riga errata);
+- `low battery`: batteria sotto 3,3 V.
 
 `secrets.h` è ignorato da git: non versionarlo.
 
@@ -64,8 +89,15 @@ Collegare l'antenna LoRa prima di accendere. Dalla cartella `firmware`:
 
 ## `config.ini`
 
-Letto a ogni accensione o reset (non ai risvegli dal deep sleep). Un valore non valido viene
-scartato e resta il default; le chiavi sconosciute sono ignorate; `;` e `#` iniziano un commento.
+Letto a ogni accensione o reset (non ai risvegli dal deep sleep). `;` e `#` iniziano un commento.
+
+- **Obbligatorio un `id` valido.** Se manca o viene respinto (per esempio `tetto nord`, con lo spazio)
+  il file è considerato errato e la stazione non trasmette.
+- Anche una `rain_mm_per_pulse` presente ma respinta (per esempio `0,2` con la virgola) blocca la
+  trasmissione: usare il default falserebbe la pioggia in silenzio. Se manca del tutto vale 0.4743.
+- Ogni altro valore respinto usa il default e viene segnalato solo nel log seriale. Attenzione alle
+  tarature di vento, sonda e shunt: controllare il log dopo ogni modifica.
+- Le chiavi sconosciute, quindi anche quelle scritte male, sono ignorate e contate nel log.
 
 | Sezione | Chiave | Default | Limiti | Note |
 |---------|--------|---------|--------|------|
@@ -82,13 +114,14 @@ scartato e resta il default; le chiavi sconosciute sono ignorate; `;` e `#` iniz
 | sensors | `shunt_mohm` | 100 | 1-1000 | |
 | radio | tutte | spec 03 | banda 868,0-868,6 MHz, max 14 dBm | la base usa i valori fissi della spec: non cambiarli da soli |
 
-**Se il file non si legge** (file system guasto o mai caricato con `uploadfs`, file illeggibile) la
+**Se il file non si legge** (file system guasto o mai caricato con `uploadfs`, file illeggibile o errato) la
 stazione **non trasmette**: usare l'id e la taratura di default darebbe dati sbagliati che sembrano
 buoni. Ci riprova dopo 1, 2, 4 ... cicli, fino a uno al giorno, e intanto conta la pioggia. Se aveva già
 una configurazione valida continua a usarla. File system a posto ma senza `config.ini`: i default sono
 legittimi e si trasmette. Vie d'uscita: ripetere `uploadfs`, oppure premere il tasto reset per 3 s.
 
-**Tasto reset**: premuto per 3 s riscrive `config.ini` con i default e invia subito una misura.
+**Tasto reset**: premuto per 3 s riscrive `config.ini` con i default, formattando il file system se
+serve, e invia subito una misura. Se la scrittura fallisce si ritenta nei cicli successivi.
 Dopo il ripristino l'id torna `ws-01`.
 
 ## Comportamento della stazione

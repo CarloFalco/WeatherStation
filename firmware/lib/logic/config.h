@@ -40,6 +40,16 @@ struct ConfigReport {
     uint16_t rejected = 0;     ///< Invalid value or malformed line.
     uint16_t unknown = 0;      ///< Unknown section or key (ignored).
     uint16_t first_bad_line = 0;
+    bool id_accepted = false;
+    bool critical_rejected = false;  ///< "id" or "rain_mm_per_pulse" present but not usable.
+
+    /**
+     * @brief True if the station may transmit with these settings.
+     *
+     * The id must come from the file, or two stations could share the default one. A rejected rain
+     * calibration would falsify the totals silently. Any other rejected value uses its default.
+     */
+    bool usable() const { return id_accepted && !critical_rejected; }
 };
 
 /**

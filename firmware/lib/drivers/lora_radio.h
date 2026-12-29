@@ -49,7 +49,7 @@ public:
     /**
      * @brief Wait for one packet (startReceive() must have been called).
      *
-     * The deadline is checked first, so a loop on this function always ends.
+     * The event is checked before the deadline: a caller that loops must check the deadline too.
      * @return Length; 0 on timeout; negative RadioLib code on a corrupted packet.
      */
     int receive(uint8_t *buf, size_t cap, int64_t deadline_us);

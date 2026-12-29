@@ -3,6 +3,7 @@
 
 Each build is copied at once to dist/ (emptied before the first one) as <env>-firmware.bin and
 <env>-firmware.factory.bin; a missing <env>-firmware.bin is a failure.
+The LittleFS image with firmware/data/config.ini becomes dist/station-littlefs.bin, required as well.
 
 Usage: python scripts/check.py [--skip-build]
 With --skip-build the firmware is not built: SYS-05 is checked on the ELF files of the last build
@@ -83,6 +84,21 @@ def collect(env_name: str) -> bool:
     return ok
 
 
+def collect_filesystem() -> bool:
+    """Copy the LittleFS image (data/config.ini) to dist/; without it the station does not transmit."""
+    src = BUILD_DIR / "station" / "littlefs.bin"
+    out = DIST / "station-littlefs.bin"
+    if not src.is_file() or src.stat().st_size == 0:
+        print("-- missing file system image: %s" % src, flush=True)
+        return False
+    if (FIRMWARE / "data" / "config.ini").read_bytes().splitlines()[0] not in src.read_bytes():
+        print("-- config.ini is not in the file system image", flush=True)
+        return False
+    DIST.mkdir(exist_ok=True)
+    shutil.copy2(src, out)
+    return True
+
+
 def main() -> int:
     skip_build = "--skip-build" in sys.argv
     env = child_env()
@@ -96,6 +112,10 @@ def main() -> int:
             ok, secs, tries = run("build " + e, [pio, "run", "-e", e], FIRMWARE, env, retries=1)
             results.append(("build " + e, ok, secs, tries))
             results.append(("dist/%s-firmware.bin" % e, ok and collect(e), 0.0, 1))
+            if e == "station":
+                ok, secs, tries = run("station file system image", [pio, "run", "-e", e, "-t", "buildfs"], FIRMWARE,
+                                      env, retries=1)
+                results.append(("dist/station-littlefs.bin", ok and collect_filesystem(), secs, tries))
     ok, secs, tries = run("SYS-05: no WiFi/BLE/Zigbee/OTA on the station",
                           [sys.executable, str(ROOT / "tools" / "check_no_radio.py")], ROOT, env)
     results.append(("check_no_radio.py", ok, secs, tries))

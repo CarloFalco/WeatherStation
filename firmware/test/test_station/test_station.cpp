@@ -555,16 +555,111 @@ void test_missing_file_means_defaults() {
     TEST_ASSERT_EQUAL_STRING("ws-01", lastFrame().id);
 }
 
-/// The button is the way out when the file system is unusable.
-void test_button_restores_an_unreadable_configuration() {
-    board.mount_fails = true;
-    cycle();
-    TEST_ASSERT_EQUAL(0, board.sent.size());
+/// Power lost for long: RTC memory is gone, the flash is not.
+static void powerLoss() {
+    const sim::Board before = board;
+    powerOn();
+    board.config_file = before.config_file;
+    board.mount_fails = before.mount_fails;
+    board.flash_broken = before.flash_broken;
+}
+
+static void pressButton() {
     sim::pinAt(10 * kSec, pins::BTN_RESET, false);
     sim::pinAt(20 * kSec, pins::BTN_RESET, true);
-    sleepUntilWake();
+}
+
+/// C1: the button repairs an unreadable configuration however long the pause has become, on flash
+/// too: after a power loss the station still transmits.
+void test_button_repairs_the_configuration_for_good() {
+    for (const int cycles : {1, 3, 8, 40}) {
+        for (const bool bad_text : {false, true}) {
+            powerOn();
+            board.mount_fails = !bad_text;
+            if (bad_text) board.config_file = "garbage";
+            for (int i = 0; i < cycles; ++i) {
+                cycle();
+                sleepUntilWake();
+            }
+            TEST_ASSERT_EQUAL(0, board.sent.size());
+            pressButton();
+            sleepUntilWake();
+            cycle();
+            sleepUntilWake();
+            cycle();
+            TEST_ASSERT_EQUAL_MESSAGE(1, board.config_writes, "file not written");
+            TEST_ASSERT_TRUE(board.config_file.find("id = ws-01") != std::string::npos);
+            TEST_ASSERT_EQUAL_STRING("ws-01", lastFrame().id);
+            powerLoss();
+            cycle();
+            TEST_ASSERT_EQUAL_MESSAGE(1, board.sent.size(), "silent after a power loss");
+        }
+    }
+}
+
+/// C1: a failed write is tried again; the station transmits meanwhile, as the user asked.
+void test_button_write_is_retried() {
+    for (int fault = 0; fault < 3; ++fault) {
+        powerOn();
+        board.mount_fails = true;
+        cycle();
+        if (fault == 0) board.write_fails = true;
+        if (fault == 1) board.flash_broken = true;
+        if (fault == 2) board.hangs = sim::kHangFsWrite;
+        pressButton();
+        for (int i = 0; i < 6; ++i) {
+            sleepUntilWake();
+            while (!wakeUp(true)) {
+            }
+        }
+        TEST_ASSERT_EQUAL(0, board.config_writes);
+        TEST_ASSERT_GREATER_THAN(0, board.sent.size());
+        board.write_fails = board.flash_broken = false;
+        board.hangs = 0;
+        for (int i = 0; i < 40 && board.config_writes == 0; ++i) {
+            sleepUntilWake();
+            cycle();
+        }
+        TEST_ASSERT_EQUAL(1, board.config_writes);
+        powerLoss();
+        cycle();
+        TEST_ASSERT_EQUAL(1, board.sent.size());
+    }
+}
+
+/// C2: a readable file with wrong contents must not turn the station into "ws-01".
+void test_wrong_configuration_is_an_error() {
+    const char *const bad[] = {
+        "garbage", "[station]\nid = tetto nord\n", "[station]\ninterval_s = 600\n", "id = orto\n",
+        "[station]\nid = orto\n[sensors]\nrain_mm_per_pulse = 0,2\n",
+        "[station]\nid = orto\n[sensors]\nrain_mm_per_pulse 0.2\n",
+    };
+    for (const char *text : bad) {
+        powerOn();
+        board.config_file = text;
+        for (int i = 0; i < 10; ++i) {
+            cycle();
+            sleepUntilWake();
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(0, board.sent.size(), text);
+        board.config_file = "[station]\nid = orto\n[sensors]\nrain_mm_per_pulse = 0.2\n";
+        board.reset_reason = ESP_RST_POWERON;
+        cycle();
+        TEST_ASSERT_EQUAL_STRING("orto", lastFrame().id);
+        TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.2f, lastFrame().rk.value);
+    }
+    powerOn();  // a secondary value out of range uses its default
+    board.config_file = "[station]\nid = orto\n[sensors]\nwind_window_ms = 5\n";
     cycle();
-    TEST_ASSERT_EQUAL_STRING("ws-01", lastFrame().id);
+    TEST_ASSERT_EQUAL_STRING("orto", lastFrame().id);
+}
+
+/// C3: the IRQ register always reads as set.
+void test_irq_register_reads_all_ones() {
+    board.irq_reads_ones = true;
+    board.acks = false;
+    cycle(8 * kSec);
+    TEST_ASSERT_EQUAL_UINT8(1, retained().cycles_without_ack);
 }
 
 /// M2: INA3221 lost with a flat battery: silent for a day, then it works again.
@@ -717,7 +812,10 @@ int main(int, char **) {
     RUN_TEST(test_single_fault_while_reading_the_configuration);
     RUN_TEST(test_last_good_configuration_is_kept);
     RUN_TEST(test_missing_file_means_defaults);
-    RUN_TEST(test_button_restores_an_unreadable_configuration);
+    RUN_TEST(test_button_repairs_the_configuration_for_good);
+    RUN_TEST(test_button_write_is_retried);
+    RUN_TEST(test_wrong_configuration_is_an_error);
+    RUN_TEST(test_irq_register_reads_all_ones);
     RUN_TEST(test_battery_low_then_sensor_lost);
     RUN_TEST(test_power_loss_starts_from_defaults);
     RUN_TEST(test_rain_in_deep_sleep);

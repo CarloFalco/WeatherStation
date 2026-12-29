@@ -209,6 +209,23 @@ bool buttonHeld() {
     }
 }
 
+/// Write the defaults asked with the button; until it succeeds it is tried again in later cycles.
+void writePendingConfig() {
+    bool saved = false;
+    const bool ran = runPhase(Phase::Config, [&] {
+        logic::Config written;
+        saved = drivers::restoreDefaultConfig(written);
+        LOG("defaults written to file: %d\n", saved);
+    });
+    if (saved) {
+        g_state.config_write_pending = 0;
+    } else if (ran) {  // failed without a hang: same growing pause
+        g_state.faults.enter(Phase::Config);
+        g_state.faults.fault();
+    }
+    commitState();
+}
+
 /// Serve a long press: restore the default configuration and send a frame at once.
 void serveButton() {
     g_button_served = true;
@@ -222,12 +239,10 @@ void serveButton() {
     g_state.next_cycle_us = 0;  // cycle due now: visible confirmation on the gateway
     g_state.sleep_limit_s = logic::effectivePeriodS(g_state.config);
     applyAnemoPullUp();
-    runPhase(Phase::Config, [] {
-        logic::Config written;
-        const bool saved = drivers::restoreDefaultConfig(written);
-        LOG("defaults restored, saved %d\n", saved);
-        (void)saved;
-    });
+    // Reading may be paused because the file is bad: exactly what the user wants to repair now.
+    g_state.config_write_pending = 1;
+    g_state.faults.forgive(Phase::Config);
+    writePendingConfig();
 }
 
 /// End of every path: schedule the wake-up sources and enter deep sleep.
@@ -412,7 +427,9 @@ bool waitAck(uint32_t seq) {
         return false;
     }
     uint8_t buf[255];
-    while (true) {
+    // receive() reports an event even at the deadline: only this check ends the loop if the IRQ
+    // register always reads as set.
+    while (esp_timer_get_time() < deadline) {
         const int n = g_radio.receive(buf, sizeof(buf), deadline);
         if (n == 0) {
             return false;
@@ -422,6 +439,7 @@ bool waitAck(uint32_t seq) {
             return true;
         }
     }
+    return false;
 }
 
 /// Send the frame, once more with the same seq if no ACK arrives (but not after several cycles
@@ -452,6 +470,9 @@ bool deliver(const char *frame, size_t len, uint32_t seq) {
  *         restored with the button), or the last good ones.
  */
 bool ensureConfig() {
+    if (g_state.config_write_pending != 0) {
+        writePendingConfig();
+    }
     if (g_state.config_pending != 0) {
         drivers::LoadResult result = drivers::LoadResult::Error;
         logic::Config loaded;
@@ -634,6 +655,7 @@ void setup() {
 
     if (!from_deep_sleep && !faulty) {  // power-on, reset button of the board, new firmware
         g_state.config_pending = 1;
+        g_state.config_write_pending = 0;  // a new file may just have been loaded
         g_state.faults = logic::FaultGuard{};  // someone is working on it: try everything again
         g_state.radio_asleep = 0;
         g_state.next_cycle_us = 0;

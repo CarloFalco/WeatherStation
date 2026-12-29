@@ -78,6 +78,7 @@ struct Board {
     bool acks = true;            ///< The gateway answers.
     bool radio_asleep = false;   ///< Real state of the chip; it survives resets of the station.
     uint32_t radio_irq = 0;
+    bool irq_reads_ones = false;  ///< The IRQ register always reads 0xFF.
     bool receiving = false;
     std::string rx;              ///< Packet waiting in the FIFO.
     std::vector<std::string> sent;
@@ -85,7 +86,10 @@ struct Board {
     int soil_raw = 2150;
     std::string config_file;     ///< Empty = missing.
     int config_writes = 0;
-    bool mount_fails = false;
+    std::string temp_file;
+    bool mount_fails = false;    ///< Blank or damaged: formatting repairs it.
+    bool flash_broken = false;   ///< Neither mounting nor formatting works.
+    bool write_fails = false;
     bool file_unreadable = false;
 
     // Faults

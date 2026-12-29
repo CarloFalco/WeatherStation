@@ -51,6 +51,13 @@ bool parseInt(const char *s, long min, long max, T &out) {
     return true;
 }
 
+/// True if the line is about this key, whatever follows it.
+bool isAbout(const char *line, const char *key) {
+    const size_t n = strlen(key);
+    const char next = strncmp(line, key, n) == 0 ? line[n] : 'x';
+    return next == '\0' || next == '=' || isspace(static_cast<unsigned char>(next));
+}
+
 Set result(bool ok) {
     return ok ? Set::Ok : Set::Bad;
 }
@@ -137,6 +144,8 @@ ConfigReport parseConfig(const char *text, size_t len, Config &out) {
             continue;
         }
         Set r = Set::Bad;
+        const bool about_id = isAbout(s, "id");
+        const bool critical = about_id || isAbout(s, "rain_mm_per_pulse");
         if (!too_long && *s == '[') {
             char *close = strchr(s, ']');
             if (close != nullptr) {
@@ -165,6 +174,9 @@ ConfigReport parseConfig(const char *text, size_t len, Config &out) {
                 }
             }
         }
+        // Also in the wrong section or without '=': the user meant to set it.
+        rep.critical_rejected = rep.critical_rejected || (critical && r != Set::Ok);
+        rep.id_accepted = rep.id_accepted || (about_id && r == Set::Ok);
         if (r == Set::Ok) {
             ++rep.accepted;
         } else if (r == Set::Unknown) {

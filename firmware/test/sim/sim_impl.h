@@ -388,7 +388,7 @@ int16_t SX1276::startTransmit(const uint8_t *data, size_t len) {
 }
 uint32_t SX1276::getIrqFlags() {
     sim::advance(20);
-    return board.radio_irq;
+    return board.irq_reads_ones ? 0xFF : board.radio_irq;
 }
 int16_t SX1276::finishTransmit() {
     sim::advance(1000);
@@ -425,7 +425,10 @@ size_t File::readBytes(char *out, size_t n) {
 }
 size_t File::write(const uint8_t *data, size_t n) {
     sim::maybeHang(sim::kHangFsWrite);
+    if (board.write_fails) {
+        return 0;
+    }
     ++board.config_writes;
-    board.config_file.assign(reinterpret_cast<const char *>(data), n);
+    board.temp_file.assign(reinterpret_cast<const char *>(data), n);
     return n;
 }
