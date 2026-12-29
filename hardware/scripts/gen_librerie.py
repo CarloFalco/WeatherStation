@@ -59,6 +59,47 @@ def etype(n):
     return "input" if n == "RST" else "bidirectional"
 
 
+def poly(*pts, fill="none"):
+    return ["polyline", ["pts", *[["xy", float(x), float(y)] for x, y in pts]], ["stroke", ["width", 0.254], ["type", "default"]], ["fill", ["type", fill]]]
+
+
+def drawn(name, ref, fp, ds, descr, graphics, pins):
+    """Simbolo con disegno proprio e nomi dei pin nascosti (numeri visibili)."""
+    s = symbol(name, ref, fp, ds, descr, (0, 0, 0, 0), pins)
+    s[2] = ["pin_names", ["offset", 1.016], ["hide", "yes"]]
+    for u in getall(s, "symbol"):
+        if u[1].endswith("_0_1"):
+            u[2:] = graphics
+    return s
+
+
+def gen_semiconduttori():
+    """SOT-23 con piedinatura presa dal datasheet del produttore scelto, non dai simboli di libreria:
+    nel simbolo KiCad BAV99 i nomi dei pin 1 e 2 (K, A) sono scambiati rispetto al suo stesso disegno."""
+    sot = "Package_TO_SOT_SMD:SOT-23_Handsoldering"
+    dz = "hardware/datasheet/"
+    bav = drawn("BAV99", "D", sot, dz + "bav99_diodes_datasheet.pdf", "Doppio diodo in serie: 1 = anodo A1, 2 = catodo K2, 3 = comune (K1 A2)",
+                [poly((-1.27, 2.54), (1.27, 2.54), (0, 5.08), (-1.27, 2.54), fill="outline"), poly((-1.27, 5.08), (1.27, 5.08)),
+                 poly((-1.27, -5.08), (1.27, -5.08), (0, -2.54), (-1.27, -5.08), fill="outline"), poly((-1.27, -2.54), (1.27, -2.54)),
+                 poly((0, -5.08), (0, 5.08)), poly((-2.54, 0), (0, 0))],
+                [pin("passive", "A1", "1", 0, -7.62, 90), pin("passive", "K2", "2", 0, 7.62, 270), pin("passive", "K1A2", "3", -5.08, 0, 0)])
+
+    def single(name, descr, ds, bar):
+        return drawn(name, "D", sot, dz + ds, descr, [poly((1.27, 1.27), (1.27, -1.27), (-1.27, 0), (1.27, 1.27)), bar, poly((-1.27, 0), (1.27, 0))],
+                     [pin("passive", "A", "1", 3.81, 0, 180), pin("no_connect", "NC", "2", 0, -3.81, 90, 1.27), pin("passive", "K", "3", -3.81, 0, 0)])
+    bat = single("BAT54", "Schottky singolo SOT-23: 1 = A, 2 = NC, 3 = K", "bat54_diodes_datasheet.pdf",
+                 poly((-1.905, 0.635), (-1.905, 1.27), (-1.27, 1.27), (-1.27, -1.27), (-0.635, -1.27), (-0.635, -0.635)))
+    zen = single("BZX84C10", "Zener 10 V SOT-23: 1 = A, 2 = NC, 3 = K", "bzx84c_diodes_datasheet.pdf",
+                 poly((-0.762, 1.27), (-1.27, 1.27), (-1.27, -1.27), (-1.778, -1.27)))
+    left = [("VCC", "9", 10.16, "power_in"), ("VG", "1", 2.54, "passive"), ("MPPT", "6", -2.54, "input"), ("COM", "5", -7.62, "passive")]
+    right = [("DRV", "10", 10.16, "output"), ("CSP", "8", 5.08, "input"), ("BAT", "7", 0, "input"), ("~{CHRG}", "3", -5.08, "open_collector"),
+             ("~{DONE}", "4", -12.7, "open_collector")]
+    cn = symbol("CN3791", "U", "WeatherStation:SSOP-10_3.9x4.9mm_P1.00mm_HandSolder", dz + "cn3791_en_datasheet.pdf", "Caricatore Li-ion 1S buck con inseguimento del punto di lavoro, SSOP-10",
+                (-12.7, 13.97, 12.7, -16.51), [pin(t, n, k, -17.78, y, 0, 5.08) for n, k, y, t in left] + [pin(t, n, k, 17.78, y, 180, 5.08) for n, k, y, t in right]
+                + [pin("power_in", "GND", "2", 0, -21.59, 90, 5.08)])
+    return [bav, bat, zen, cn]
+
+
 def power_symbol(name):
     lib = parse((SHARE / "symbols/power.kicad_sym").read_text(encoding="utf8"))
     s = copy.deepcopy(next(x for x in getall(lib, "symbol") if x[1] == "+3V3"))
@@ -90,7 +131,7 @@ def gen_symbols():
                 "Presa RJ 6 posizioni 6 contatti (RJ11/12/25), stessa foratura della scheda v1.0", (-5.08, 8.89, 5.08, -8.89),
                 [pin("passive", f"P{i+1}", str(i + 1), -10.16, yr[i], 0, 5.08) for i in range(6)])
     lib = ["kicad_symbol_lib", ["version", "20241209"], ["generator", Q("gen_librerie")], ["generator_version", Q("9.0")],
-           dev, lora, rj, *[power_symbol(n) for n in ("3V3", "3V3_SW", "VBAT")]]
+           dev, lora, rj, *gen_semiconduttori(), *[power_symbol(n) for n in ("3V3", "3V3_SW", "VBAT")]]
     LIB.write_text(dump(lib) + "\n", encoding="utf8", newline="\n")
 
 
@@ -226,22 +267,43 @@ def gen_tp():
     (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
 
 
-def gen_morsetto():
-    """Morsetto Phoenix MKDS 1,5/2-5,08 della libreria KiCad, senza il triangolino di pin 1 (finirebbe sul bordo) e con i poli scambiati."""
-    src = "TerminalBlock_Phoenix.pretty/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal.kicad_mod"
+def gen_morsetto(n=2):
+    """Morsetto Phoenix MKDS 1,5/n-5,08 della libreria KiCad, senza il triangolino di pin 1 (finirebbe sul bordo) e con i poli scambiati."""
+    src = "TerminalBlock_Phoenix.pretty/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal.kicad_mod".replace("-2-", f"-{n}-").replace("1x02", f"1x0{n}")
     fp = parse((SHARE / "footprints" / src).read_text(encoding="utf8"))
-    name = "Morsetto_1x02_P5.08mm"
+    name = f"Morsetto_1x0{n}_P5.08mm"
     fp[1] = Q(name)
     for p in getall(fp, "property"):
         if p[1] == "Value":
             p[2] = Q(name)
     for p in getall(fp, "pad"):      # guardando l'imbocco dei cavi il polo 1 e' a sinistra: sulla scheda si legge "+ -"
-        p[1] = Q({"1": "2", "2": "1"}[p[1]])
+        p[1] = Q(str(n + 1 - int(p[1])))
     fp[:] = [x for x in fp if not (isinstance(x, list) and x[0] == "fp_poly" and get(x, "layer")[1] == "F.SilkS")]
+    (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
+
+
+def gen_ssop10():
+    """SSOP-10 passo 1,00 della libreria KiCad con piazzole allungate di 0,8 mm verso l'esterno: posto per la punta dello stagnatore."""
+    fp = parse((SHARE / "footprints/Package_SO.pretty/SSOP-10_3.9x4.9mm_P1.00mm.kicad_mod").read_text(encoding="utf8"))
+    name = "SSOP-10_3.9x4.9mm_P1.00mm_HandSolder"
+    fp[1] = Q(name)
+    for p in getall(fp, "property"):
+        if p[1] == "Value":
+            p[2] = Q(name)
+    for p in getall(fp, "pad"):
+        at, size = get(p, "at"), get(p, "size")
+        x = float(at[1])
+        at[1], size[1] = str(round(x + (0.4 if x > 0 else -0.4), 3)), str(round(float(size[1]) + 0.8, 3))
+    for k in ("fp_line", "fp_rect", "fp_poly"):      # ingombro (courtyard) allargato della stessa misura
+        for g in getall(fp, k):
+            if get(g, "layer")[1] == "F.CrtYd":
+                for q in [c for c in g if isinstance(c, list) and c[0] in ("start", "end")] + getall(get(g, "pts") or [], "xy"):
+                    if abs(float(q[1])) > 3:
+                        q[1] = str(round(float(q[1]) + (0.8 if float(q[1]) > 0 else -0.8), 3))
     (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
 
 
 if __name__ == "__main__":
     PRETTY.mkdir(parents=True, exist_ok=True)
-    gen_symbols(); gen_devkit(); gen_lora(); gen_rj(); gen_tp(); gen_morsetto()
+    gen_symbols(); gen_devkit(); gen_lora(); gen_rj(); gen_tp(); gen_morsetto(2); gen_morsetto(4); gen_ssop10()
     print("librerie locali generate in", HW / "lib")

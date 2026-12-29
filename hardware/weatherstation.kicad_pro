@@ -112,11 +112,27 @@
       },
       {
         "netclass": "Potenza",
-        "pattern": "/CHG_IN"
+        "pattern": "/VPV"
       },
       {
         "netclass": "Potenza",
-        "pattern": "/CHG_BAT"
+        "pattern": "/BUCK_D"
+      },
+      {
+        "netclass": "Potenza",
+        "pattern": "/BUCK_SW"
+      },
+      {
+        "netclass": "Potenza",
+        "pattern": "/CSP"
+      },
+      {
+        "netclass": "Potenza",
+        "pattern": "/CHG_OUT"
+      },
+      {
+        "netclass": "Potenza",
+        "pattern": "/POW"
       },
       {
         "netclass": "Potenza",
@@ -125,6 +141,14 @@
       {
         "netclass": "Potenza",
         "pattern": "/BAT_N"
+      },
+      {
+        "netclass": "Potenza",
+        "pattern": "/BAT_M"
+      },
+      {
+        "netclass": "Potenza",
+        "pattern": "/P_N"
       },
       {
         "netclass": "Potenza",

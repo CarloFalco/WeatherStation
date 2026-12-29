@@ -16,7 +16,7 @@ up = log(4) * 45e3 * 10e-9
 print(f"  pull-up interno (45k tipici, D-020), 10 nF: salita {up*1e3:.2f} ms; reed chiuso 80% del giro: f max {.2/up:.0f} Hz = {.2/up*MPS_PER_HZ:.0f} m/s")
 
 print("== Caduta sull'alimentazione con batteria a 3,3 V")
-r = {"shunt INA CH1": .100, "F1 (ASSUNTO)": .30, "Q1 a VGS 3,3 V (tip. 0,033 a 3,0 V, raddoppiata per prudenza)": .066, "cavi e contatti (ASSUNTO)": .10}
+r = {"shunt INA CH2 e CH1": .200, "F1 (ASSUNTO)": .30, "Q7, Q8, Q1 (AO3400A, max a VGS 2,5 V)": 3*.048, "cavi e contatti (ASSUNTO)": .10}
 R = sum(r.values()); print("  serie:", r, f"= {R:.3f} ohm")
 MCU = .038           # WROOM-1, CPU 160 MHz, periferiche attive
 for name, i_tx in (("+13 dBm RFO", .029), ("+17 dBm PA_BOOST", .090), ("+20 dBm PA_BOOST", .120)):
@@ -35,29 +35,63 @@ print(f"  IB(Q3)={ib*1e3:.2f} mA, carico stimato {load*1e3:.1f} mA (sonda 5 mA A
 
 print("== Corrente di riposo vista dalla batteria (uA: tipica, peggiore a 25 C)")
 q = [("ESP32-C6 deep sleep", 7, 7), ("SX1276 sleep", .2, 1), ("MCP1700 Iq", 1.6, 4),
-     ("Q2+Q3 spenti", .05, .1), ("1N4148 D2+D4 in inversa", .01, .05), ("Q1 gate", 0, .1),
-     ("C1+C4+C17 perdita (ASSUNTO 1; serie bassa perdita 0,002CV)", 1, 6), ("INA3221 IN+/IN- CH1+CH2 a VS spenta (ASSUNTO)", 0.5, 1),
-     ("CN3791 senza sole", 9, 30), ("protezione cella 18650 (ASSUNTO)", 3, 6)]
+     ("Q2+Q3 spenti", .05, .1), ("BAV99 D1 e D2 in inversa (30 nA a 25 V max tip.)", .01, .06), ("comando di Q1: R29 + R30", 2*3.7/2.2, 2*4.2/2.2),
+     ("Q1, Q7, Q8 gate", 0, .3), ("DW01A", 3, 6),
+     ("C1+C4+C17+C22 perdita (ASSUNTO 1,2; serie bassa perdita 0,002CV)", 1.2, 7.5), ("INA3221 IN+/IN- CH1+CH2 a VS spenta (ASSUNTO)", 0.5, 1),
+     ("CN3791 pin BAT e CSP senza sole", 9, 15), ("D6 e D7 STPS2H100A in inversa a 4,2 V", .08, 2),
+     ("protezione interna della cella, se presente (ASSUNTO)", 3, 6)]
 for n, a, b in q:
     print(f"  {n:56s} {a:6.2f} {b:6.2f}")
-pcb = q[2:7]
+pcb = [x for x in q if not x[0].startswith(("ESP32", "SX1276", "INA3221", "protezione interna"))]
 print(f"  {'TOTALE':56s} {sum(x[1] for x in q):6.1f} {sum(x[2] for x in q):6.1f}  (limite 80)")
-print(f"  di cui componenti del PCB: {sum(x[1] for x in pcb):.1f} / {sum(x[2] for x in pcb):.1f}")
+print(f"  di cui componenti del PCB, caricatore e protezione compresi: {sum(x[1] for x in pcb):.1f} / {sum(x[2] for x in pcb):.1f}")
 print(f"  reed fermo chiuso: RAIN +{3.3/48e3*1e6:.0f} uA; ANEMO 0 con pull-up interno spento, +{3.3/101e3*1e6:.0f} uA solo con R10 montata e JP4 su 3V3 fisso")
 
-print("== Morsetti e piste di potenza (D-036)")
-P_PAN, V_PAN = 4.0, 6.0                              # config/parametri.yaml, da_confermare
-i_mpp = P_PAN / V_PAN
-i_sc = 1.10 * i_mpp                                  # ASSUNTO: corrente di corto circa 10% oltre il punto di massima potenza
-voc = 1.25 * V_PAN                                   # ASSUNTO: tensione a vuoto circa 1,25 volte la nominale; col freddo sale ancora
-i_ch = P_PAN * .90 / 3.0                             # ASSUNTO: rendimento 90%, batteria scarica a 3,0 V: caso peggiore
-print(f"  pannello: {i_mpp:.2f} A al punto di lavoro, {i_sc:.2f} A in corto, a vuoto circa {voc:.1f} V (+15% a freddo: {voc*1.15:.1f} V); limiti: CN3791 28 V, INA3221 26 V")
-print(f"  carica: fino a {i_ch:.2f} A; scheda: 0,16 A di picco; F1 limita la sola scheda (Ihold 1,0 A, Itrip 1,8 A)")
+print("== Caricatore CN3791 (D-044)")
+P_PAN, VMP, VBAT, F_SW, FMIN = 4.0, 6.0, 4.2, 300e3, 240e3        # pannello da config/parametri.yaml, da_confermare
+RCS, R22, R23, L, DCR = .15, 36e3, 10e3, 47e-6, .10
+VF, RDS, RQ5 = .70, .060, .060                                    # STPS2H100A a 0,8 A e 25 C (max, fig. 12); AO3401A a VGS 4,5 V (max)
+ich = .120 / RCS
+print(f"  corrente: 120 mV / {RCS} = {ich:.2f} A ({.110/RCS/1.01:.2f}-{.130/RCS/.99:.2f}); precarica 17,5% = {ich*.175*1e3:.0f} mA; fine carica 16% = {ich*.16*1e3:.0f} mA; R1 dissipa {ich**2*RCS*1e3:.0f} mW")
+vm = 1.205 * (1 + R22 / R23)
+lo, hi = 1.18 * (1 + R22 * .99 / (R23 * 1.01)), 1.23 * (1 + R22 * 1.01 / (R23 * .99))
+print(f"  tensione di lavoro del pannello: {vm:.2f} V ({lo:.2f}-{hi:.2f}); a 28 V il pin MPPT vede {28*R23/(R22+R23):.2f} V (max 6,5)")
+
+
+def vmin(vb, i):          # tensione minima all'ingresso con duty massimo 94%
+    drop = i * (RCS + DCR + .2)
+    return (vb + drop + VF) / .94 - VF + i * RDS + VF + i * RQ5
+
+
+for vb, i in ((3.7, ich), (4.0, ich), (4.2, ich), (4.2, .4), (4.2, .13)):
+    print(f"  per caricare a {i:.2f} A con cella a {vb} V servono {vmin(vb, i):.2f} V dal pannello (margine {vm-vmin(vb, i):+.2f} V sul punto di lavoro)")
+for t in (0, 25, 50, 60):
+    k = 1 - .0035 * (t - 25)                                      # ASSUNTO: -0,35%/K sulla tensione di massima potenza
+    print(f"  cella solare a {t} C: massima potenza a circa {VMP*k:.2f} V, a vuoto {1.25*VMP*k:.2f} V")
+for vin in (5.5, 8.6):
+    d = (VBAT + VF) / (vin - VF + VF)
+    il = lambda f: VBAT * (1 - VBAT / vin) / (f * L)
+    print(f"  induttanza a {vin} V: ondulazione {il(F_SW)*1e3:.0f} mA ({il(FMIN)*1e3/.8:.0f} con f minima e L -20%), picco {ich+il(FMIN)/.8/2:.2f} A")
+print(f"  L minima da datasheet: 5 x (8,6 - 3,0) = {5*(8.6-3):.0f} uH; 0,3 x ICH di ondulazione: {VBAT*(1-VBAT/8.6)/(F_SW*.3*ich)*1e6:.0f} uH; scelta 47 uH, Isat 3,6 A")
+d = (4.0 + VF) / vm
+pq, pd6, pd7, pl = ich**2 * RDS * 1.3 * d, VF * ich * d, VF * ich * (1 - d), ich**2 * DCR
+pq5 = (ich * 4.0 / vm)**2 * RQ5
+tot = pq + pd6 + pd7 + pl + pq5 + ich**2 * RCS + .001 * vm
+print(f"  perdite a 0,8 A, 4,0 V: Q4 {pq*1e3:.0f}, D6 {pd6*1e3:.0f}, D7 {pd7*1e3:.0f}, L1 {pl*1e3:.0f}, Q5 {pq5*1e3:.0f} mW; totale {tot:.2f} W, rendimento {ich*4/(ich*4+tot):.0%} (senza perdite di commutazione)")
+eta = ich * 4 / (ich * 4 + tot) - .02
+print(f"  con {P_PAN} W di pannello la carica e' limitata dal pannello a circa {P_PAN*vm/VMP*eta/3.7:.2f} A")
+print("== VPAN_ADC (GPIO4)")
+K = 1 + 100 / 12
+print(f"  rapporto {K:.3f}; 28 V -> {28/K:.2f} V, 8,6 V -> {8.6/K*1e3:.0f} mV, 5,5 V -> {5.5/K*1e3:.0f} mV; R interna {100*12/112:.1f} kohm con 100 nF")
+tr = (1 - 1 / K) * .02
+print(f"  tolleranza partitore (1%): +/-{tr:.1%}; ADC calibrato ATTEN3 +/-23 mV = +/-{23e-3*K:.2f} V; ATTEN0 (fino a 1000 mV = {K:.1f} V) +/-12 mV = +/-{12e-3*K:.2f} V")
+print(f"  a chip spento con 8,6 V: al piu' {8.6/100e3*1e6:.0f} uA nel pin; con 28 V {28/100e3*1e6:.0f} uA; assorbimento dalla batteria: zero (D6 blocca)")
+print("== Protezione cella DW01A con 2 AO3400A")
+for lab, v, rr in (("tipica", .150, 2 * .029), ("minima", .120, 2 * .048)):
+    print(f"  soglia di sovracorrente {lab}: {v/rr:.1f} A")
+print(f"  errore sulla soglia di sovraccarica per R31 = 1k: {6e-6*1e3*1e3:.0f} mV; inversione: {(4.2-.35)/1e3*1e3:.1f} mA in D10")
+print("== Piste di potenza")
 RQ = .000498                                         # ohm per quadro, rame 35 um a 25 C
 def ipc(w_mm, dt):                                   # IPC-2221, strato esterno, 35 um
     return .048 * dt ** .44 * (w_mm / .0254 * 1.378) ** .725
-for w in (1.0, 2.0):
-    print(f"  pista {w:.0f} mm: {RQ/w*1e3:.2f} mohm/mm, {ipc(w, 10):.1f} A per +10 K, {ipc(w, 20):.1f} A per +20 K")
-for n, i, l in (("pannello e caricatore, 60 mm", i_sc, 60), ("caricatore-batteria, 60 mm", i_ch, 60), ("batteria-scheda e ritorno, 260 mm", .158, 260)):
-    print(f"  {n}: {i:.2f} A, caduta {i*RQ/2*l*1e3:.0f} mV, {i*i*RQ/2*l*1e3:.0f} mW")
-print(f"  shunt 100 mohm a {i_ch:.2f} A: {i_ch*.1*1e3:.0f} mV (fondo scala INA3221 163,8 mV = 1,64 A), {i_ch**2*.1*1e3:.0f} mW")
+print(f"  pista 2 mm: {RQ/2*1e3:.2f} mohm/mm, {ipc(2, 10):.1f} A per +10 K; shunt INA 100 mohm a 0,8 A: 80 mV su 163,8")

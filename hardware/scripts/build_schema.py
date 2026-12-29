@@ -15,6 +15,7 @@ STEPS = [
     [sys.executable, S / "gen_schema.py"],
     [CLI, "sch", "erc", "--severity-all", "--exit-code-violations", "-o", FAB / "erc.rpt", SCH],
     [sys.executable, S / "verifica_netlist.py"],
+    [sys.executable, S / "simula_batteria.py"],
     [CLI, "sch", "export", "pdf", "-o", FAB / f"{PROJ}_schema.pdf", SCH],
     [CLI, "sch", "export", "bom", "--fields", FIELDS, "--labels", "Rif,Valore,Footprint,Codice,Datasheet,Nota,Da confermare,Qta,Non montare",
      "--group-by", "Value,Footprint,MPN,${DNP}", "--ref-range-delimiter", "", "-o", FAB / f"{PROJ}_bom.csv", SCH],
@@ -38,7 +39,8 @@ EXTRA = [
      "quale serve dipende dal modulo e dal cavo", 1),
     ("(J10)", "connettore volante JST XH 2 poli", "XHP-2 + 2 contatti a crimpare serie SXH", "cavo batteria verso J10", "polarita' del cavo da misurare", 1),
     ("(batteria)", "fusibile 3 A con portafusibile in linea", "5x20 mm o lamellare", "obbligatorio: sul filo + della batteria, vicino alla cella", "", 1),
-    ("(JP1 JP2 JP3)", "cappuccio per ponticello", "passo 2,54", "JP4-JP7 sono aperti nella configurazione di default; 3 in piu' per JP5-JP7 se manca l'INA3221", "", 6),
+    ("(JP1 JP2 JP3)", "cappuccio per ponticello", "passo 2,54", "JP4-JP8 sono aperti nella configurazione di default; 3 in piu' per JP5-JP7 se manca l'INA3221", "", 6),
+    ("(J20)", "fili volanti", "4 fili da 0,5 mm2 o piu'", "dai pin POW, CH1, CH2, CH3 del modulo CJMCU-3221", "", 1),
 ]
 with (FAB / f"{PROJ}_bom.csv").open("a", encoding="utf8", newline="") as f:
     w = csv.writer(f, quoting=csv.QUOTE_ALL, lineterminator="\n")

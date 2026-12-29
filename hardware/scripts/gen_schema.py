@@ -199,7 +199,10 @@ FP_R = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
 FP_C = "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
 FP_C10 = "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm"
 FP_C220 = "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm"
-FP_D = "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
+FP_SOT = "Package_TO_SOT_SMD:SOT-23_Handsoldering"
+FP_R0805, FP_R1206 = "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder"
+FP_C0805, FP_C1206 = "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder", "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder"
+FP_SMA = "Diode_SMD:D_SMA_Handsoldering"
 FP_TO92 = "Package_TO_SOT_THT:TO-92_Inline_Wide"
 RIF, DSH = "docs/riferimenti/", "hardware/datasheet/"
 V = dict(ref_at=(2.79, -1.27, "left"), val_at=(2.79, 1.27, "left"))
@@ -218,8 +221,9 @@ def CP(ref, val, x, y, fp, mpn, **f):
     place("Device:C_Polarized", ref, val, x, y, fp=fp, fields={"MPN": mpn, **f}, **V)
 
 
-def D(ref, x, y):
-    place("Diode:1N4148", ref, "1N4148", x, y, 270, fp=FP_D, ds=DSH + "1n4148_datasheet.pdf", fields={"MPN": "1N4148 (DO-35)"}, **V)
+def BAV(ref, x, y):
+    place("WeatherStation:BAV99", ref, "BAV99", x, y, fp=FP_SOT, ds=DSH + "bav99_diodes_datasheet.pdf",
+          fields={"MPN": "BAV99 (Diodes Inc. BAV99-7-F)", "Nota": "1 = A1 (GND), 2 = K2 (alimentazione), 3 = linea"}, **V)
 
 
 def TP(ref, net, x, y):
@@ -234,20 +238,12 @@ def alimentazione():
           ds="https://www.jst-mfg.com/product/pdf/eng/eXH.pdf", ref_at=(0, -3.81, "center"), val_at=(0, 6.35, "center"),
           fields={"MPN": "B2B-XH-A", "Nota": "1 = +, 2 = -; in alternativa al morsetto J24, mai due batterie insieme", "Da_confermare": "polarita' dei cavi JST gia' crimpati: misurarla prima di collegare"})
     text("1 = +\n2 = -", 17.78, y - 1.27)
-    place("Device:Polyfuse", "F1", "PTC 1A MF-RHT100", 43.18, y, 90, fp="Fuse:Fuse_Bourns_MF-RHT100",
+    place("Device:Polyfuse", "F1", "PTC 1A MF-RHT100", 53.34, y, 90, fp="Fuse:Fuse_Bourns_MF-RHT100",
           fields={"MPN": "Bourns MF-RHT100", "Da_confermare": "resistenza a freddo da misurare (obiettivo <= 0,3 ohm)"},
           ref_at=(0, -4.8, "center"), val_at=(0, -2.8, "center"))
-    R("R1", "10k", 55.88, y + 3.81)
-    place("Transistor_FET:IRLZ44N", "Q1", "IRLZ44N", 55.88, y + 12.7, 270, "y", fp="Package_TO_SOT_THT:TO-220-3_Vertical",
-          ds=DSH + "irlz44n_datasheet.pdf", ref_at=(0, 6.6, "center"), val_at=(0, 8.6, "center"),
-          fields={"MPN": "IRLZ44NPbF", "Nota": "protezione inversione sul ritorno: 1=G 2=D 3=S, D verso batteria"})
-    wire(P("J10", 1), (36.83, y)); label("BAT_P", 36.83, y, "left")
+    p = P("J10", 1); wire(p, (36.83, y)); label("BAT_P", 36.83, y, "left")
+    p = P("J10", 2); wire(p, (36.83, p[1])); label("BAT_N", 36.83, p[1], "left")
     f = P("F1", 1); wire(f, (f[0], y + 5.08)); label("VBAT_IN", f[0], y + 5.08)
-    wire(P("J10", 2), (35.56, y + 2.54), (35.56, P("Q1", 2)[1]), P("Q1", 2))
-    label("BAT_N", 36.83, P("Q1", 2)[1])
-    g = P("Q1", 3)
-    wire(g, (66.04, g[1]), (66.04, g[1] + 2.54)); power("GND", 66.04, g[1] + 2.54)
-    wire(P("R1", 2), P("Q1", 1))
     TP("TP1", "VBAT", 66.04, y)
     power("VBAT", 74.93, y); flag(83.82, y, 1)
     CP("C1", "10uF", 91.44, y + 3.81, FP_C10, MPN_10U)
@@ -257,7 +253,7 @@ def alimentazione():
     C("C3", "1uF", 137.16, y + 3.81)
     place("Jumper:Jumper_2_Open", "JP1", "JP_PWR", 152.4, y, fp="Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
           ref_at=(0, -5.6, "center"), val_at=(0, -3.6, "center"), fields={"MPN": "strip 1x02 + ponticello", "Nota": "aprire quando si programma via USB con J5 montato"})
-    wire(P("F1", 2), P("R1", 1), P("TP1", 1), (74.93, y), (83.82, y), P("C1", 1), P("C2", 1), P("U2", 2))
+    wire(P("F1", 2), P("TP1", 1), (74.93, y), (83.82, y), P("C1", 1), P("C2", 1), P("U2", 2))
     wire(P("U2", 3), P("C3", 1), P("JP1", 1)); label("LDO_OUT", 138.43, y)
     TP("TP2", "3V3", 165.1, y)
     power("3V3", 173.99, y); flag(182.88, y, 2)
@@ -265,8 +261,8 @@ def alimentazione():
     for c in ("C1", "C2", "C3"):
         power("GND", *P(c, 2))
     power("GND", *P("U2", 1))
-    text("Q1: batteria invertita -> canale e diodo chiusi, il GND del PCB resta scollegato.\n"
-         "Il negativo batteria NON deve toccare il GND del PCB altrove (INA3221: GND solo dal connettore RJ).", 76.2, 58.42)
+    text("VBAT_IN arriva dal canale CH1 dell'INA3221 (riquadro 8). Batteria: J10 oppure J24, mai entrambi.\n"
+         "Il negativo della batteria (BAT_N) NON e' il GND: tra i due ci sono Q7, Q8 e Q1 (riquadro 10).", 76.2, 58.42)
     text("JP1 CHIUSO = alimentazione dal PCB: il ponticello J5 della DevKit va TOLTO.\n"
          "JP1 APERTO = programmazione via USB con J5 montato (tabella delle combinazioni nel README).\n"
          "MAI JP1 chiuso + J5 montato + USB: con batteria assente o scarica VOUT di U2 supera VIN + 0,3 V.", 76.2, 66.04)
@@ -301,7 +297,7 @@ def ramo_sensori():
 
 
 def ingresso(x0, y, sig, ext, rail, rs, diodes, pull=None, cap=None, sel=None, down=None):
-    """MCU - [pull-up] - [C] - R serie - coppia di diodi - connettore."""
+    """MCU - [pull-up] - [C] - R serie - BAV99 - connettore."""
     pts = [(x0, y)]
     label(sig, x0, y)
     if pull:
@@ -323,21 +319,19 @@ def ingresso(x0, y, sig, ext, rail, rs, diodes, pull=None, cap=None, sel=None, d
         C(cap[0], cap[1], x0 + 26.67, y + 3.81); power("GND", *P(cap[0], 2)); pts.append(P(cap[0], 1))
     R(rs[0], rs[1], x0 + 40.64, y, 90)
     wire(*pts, P(rs[0], 1))
-    up, dn = diodes
-    D(up, x0 + 53.34, y - 3.81); D(dn, x0 + 53.34, y + 3.81)
-    power(rail, *P(up, 1)); power("GND", *P(dn, 2))
-    wire(P(rs[0], 2), P(up, 2), (x0 + 76.2, y)); P(dn, 1)
-    label(ext, x0 + 76.2, y, "left")
+    BAV(diodes, x0 + 63.5, y)
+    power(rail, *P(diodes, 2)); power("GND", *P(diodes, 1))
+    e = P(diodes, 3); wire(P(rs[0], 2), e); label(ext, e[0], y, "left")
 
 
 def ingressi():
-    block("3. INGRESSI E BUS VERSO I CAVI  (filtro, serie, clamp ESD 1N4148)", 12.7, 132.08, 200.66, 233.68)
+    block("3. INGRESSI E BUS VERSO I CAVI  (filtro, serie, clamp ESD BAV99)", 12.7, 132.08, 200.66, 233.68)
     a, b = 17.78, 109.22
-    ingresso(a, 152.4, "RAIN", "RAIN_EXT", "3V3", ("R9", "1k"), ("D1", "D2"), ("R8", "47k"), ("C9", "100nF"))
-    ingresso(a, 185.42, "ANEMO", "ANEMO_EXT", "3V3", ("R11", "1k"), ("D3", "D4"), ("R10", "100k"), ("C10", "10nF"), sel="JP4")
-    ingresso(b, 152.4, "I2C_SDA", "SDA_EXT", "3V3_SW", ("R14", "100"), ("D5", "D6"), ("R13", "4k7"))
-    ingresso(b, 180.34, "I2C_SCL", "SCL_EXT", "3V3_SW", ("R16", "100"), ("D7", "D8"), ("R15", "4k7"))
-    ingresso(b, 208.28, "SOIL_ADC", "SOIL_EXT", "3V3_SW", ("R17", "1k"), ("D9", "D10"), None, ("C11", "100nF"), down=("R21", "1M"))
+    ingresso(a, 152.4, "RAIN", "RAIN_EXT", "3V3", ("R9", "1k"), "D1", ("R8", "47k"), ("C9", "100nF"))
+    ingresso(a, 185.42, "ANEMO", "ANEMO_EXT", "3V3", ("R11", "1k"), "D2", ("R10", "100k"), ("C10", "10nF"), sel="JP4")
+    ingresso(b, 152.4, "I2C_SDA", "SDA_EXT", "3V3_SW", ("R14", "100"), "D3", ("R13", "4k7"))
+    ingresso(b, 180.34, "I2C_SCL", "SCL_EXT", "3V3_SW", ("R16", "100"), "D4", ("R15", "4k7"))
+    ingresso(b, 208.28, "SOIL_ADC", "SOIL_EXT", "3V3_SW", ("R17", "1k"), "D5", None, ("C11", "100nF"), down=("R21", "1M"))
     y = 212.09
     label("BTN_RESET", a, y)
     R("R12", "47k", a + 17.78, y - 3.81); power("3V3", *P("R12", 1))
@@ -357,7 +351,7 @@ def devkit():
     place("WeatherStation:ESP32-C6-DevKitC-1", "U1", "ESP32-C6-DevKitC-1", cx, cy, fp="WeatherStation:ESP32-C6-DevKitC-1",
           ds=RIF + "esp32-c6-devkitc-1_schematic_v1.4.pdf", ref_at=(0, -23.0, "center"), val_at=(0, 23.2, "center"),
           fields={"MPN": "ESP32-C6-DevKitC-1 + 2 strip femmina 1x16", "Nota": "togliere J5 se JP1 e' chiuso"})
-    sig = {"J1-5": "I2C_SDA", "J1-6": "I2C_SCL", "J1-7": "SOIL_ADC", "J1-8": "RAIN", "J1-10": "SENS_EN", "J1-11": "GPIO11",
+    sig = {"J1-3": "VPAN_ADC", "J1-5": "I2C_SDA", "J1-6": "I2C_SCL", "J1-7": "SOIL_ADC", "J1-8": "RAIN", "J1-10": "SENS_EN", "J1-11": "GPIO11",
            "J1-12": "BTN_RESET", "J1-13": "ANEMO", "J3-5": "LORA_DIO0", "J3-6": "LORA_RST", "J3-7": "LORA_SCK", "J3-8": "LORA_MISO",
            "J3-9": "LORA_MOSI", "J3-10": "LORA_NSS"}
     for num in lib_pins("WeatherStation:ESP32-C6-DevKitC-1"):
@@ -483,7 +477,7 @@ def write_project():
                                                "priority": prio, "wire_width": 6, "bus_width": 12, "line_style": 0,
                                                "schematic_color": "rgba(0, 0, 0, 0.000)", "pcb_color": "rgba(0, 0, 0, 0.000)"}
     power_nets = ["GND", "3V3", "3V3_SW", "VBAT", "/LDO_OUT"]
-    potenza = ["/PV_P", "/CHG_IN", "/CHG_BAT", "/BAT_P", "/BAT_N", "/VBAT_IN"]      # pannello, caricatore, batteria
+    potenza = ["/PV_P", "/VPV", "/BUCK_D", "/BUCK_SW", "/CSP", "/CHG_OUT", "/POW", "/BAT_P", "/BAT_N", "/BAT_M", "/P_N", "/VBAT_IN"]
     pro = {"board": {"design_settings": {
                "defaults": {"silk_text_size_h": 1.0, "silk_text_size_v": 1.0, "silk_text_thickness": 0.15},
                "rules": {"min_clearance": 0.25, "min_track_width": 0.3, "min_via_diameter": 0.7, "min_via_annular_width": 0.2,
@@ -499,47 +493,193 @@ def write_project():
     (HW / f"{PROJ}.kicad_pro").write_text(json.dumps(pro, indent=2) + "\n", encoding="utf8", newline="\n")
 
 
+def SR(ref, val, x, y, rot=0, big=False, dnp=False, mpn="SMD spesso 1%"):
+    place("Device:R", ref, val, x, y, rot, fp=FP_R1206 if big else FP_R0805, dnp=dnp, fields={"MPN": f"{mpn} {'1206' if big else '0805'}"}, **(H if rot else V))
+
+
+def SC(ref, val, x, y, big=False, dnp=False, volt="50V"):
+    place("Device:C", ref, val, x, y, fp=FP_C1206 if big else FP_C0805, dnp=dnp, fields={"MPN": f"ceramico X7R {volt} {'1206' if big else '0805'}"}, **V)
+
+
+def SOTD(sym, ref, x, y, mpn, ds, nota):
+    """Diodo singolo SOT-23 verticale, catodo in alto."""
+    place(f"WeatherStation:{sym}", ref, sym, x, y, 270, fp=FP_SOT, ds=DSH + ds, fields={"MPN": mpn, "Nota": nota}, **V)
+    nc(ref, 2)
+
+
+def stub(name, ref, pin, dx, dy=0, side=None):
+    """Filo corto dal pin e nome della rete."""
+    x, y = P(ref, pin)
+    wire((x, y), (r2(x + dx), r2(y + dy)))
+    label(name, r2(x + dx), r2(y + dy), side or ("left" if dx > 0 else "right"))
+
+
 def morsetti():
-    block("8. MORSETTI DI POTENZA  (catena: pannello -> CH3 -> caricatore -> CH2 -> batteria -> CH1 -> scheda)", 12.7, 236.22, 200.66, 284.48)
-    y = 251.46
-    for i, (ref, val, a, b, nota) in enumerate((
-            ("J19", "PANNELLO", "PV_P", "BAT_N", "1 = +, 2 = -"), ("J20", "INA3221 CH3", "PV_P", "CHG_IN", "1 = IN+, 2 = IN-"),
-            ("J21", "CARICATORE IN", "CHG_IN", "BAT_N", "1 = +, 2 = -"), ("J22", "CARICATORE BAT", "CHG_BAT", "BAT_N", "1 = +, 2 = -"),
-            ("J23", "INA3221 CH2", "CHG_BAT", "BAT_P", "1 = IN+, 2 = IN-"), ("J24", "BATTERIA", "BAT_P", "BAT_N", "1 = +, 2 = -; in alternativa a J10"),
-            ("J25", "INA3221 CH1", "BAT_P", "VBAT_IN", "1 = IN+, 2 = IN-"))):
-        x = 33.02 + 26.67 * i
+    block("8. MORSETTI E NODO POW  (caricatore -> CH3 -> POW -> CH1 -> scheda; batteria <-> CH2)", 12.7, 236.22, 200.66, 284.48)
+    y = 252.73
+    f = {"MPN": "morsetto a vite passo 5,08 (tipo Phoenix MKDS 1,5)", "Da_confermare": "modello acquistato: controllo con stampa 1:1"}
+    for ref, val, x, nets, nota in (("J19", "PANNELLO", 33.02, ("PV_P", "GND"), "1 = +, 2 = -"),
+                                    ("J24", "BATTERIA", 63.5, ("BAT_P", "BAT_N"), "1 = +, 2 = -; in alternativa a J10")):
         place("Connector:Screw_Terminal_01x02", ref, val, x, y, fp="WeatherStation:Morsetto_1x02_P5.08mm", ds=DSH + "phoenix_mkds_1.5_datasheet.pdf",
-              ref_at=(0, -5.6, "center"), val_at=(0, -3.6, "center"),
-              fields={"MPN": "morsetto a vite 2 poli passo 5,08 (tipo Phoenix MKDS 1,5/ 2-5,08)", "Nota": nota, "Da_confermare": "modello acquistato: controllo con stampa 1:1"})
-        for n, net in ((1, a), (2, b)):
-            px, py = P(ref, n)
-            wire((px, py), (px - 8.89, py)); label(net, px - 8.89, py)
-    y = 270.51
-    for i, (ref, val, a, b) in enumerate((("JP7", "SENZA INA CH3", "PV_P", "CHG_IN"), ("JP6", "SENZA INA CH2", "CHG_BAT", "BAT_P"), ("JP5", "SENZA INA CH1", "BAT_P", "VBAT_IN"))):
+              ref_at=(0, -5.6, "center"), val_at=(0, -3.6, "center"), fields={**f, "Nota": nota})
+        stub(nets[0], ref, 1, -10.16)
+        if nets[1] == "GND":
+            px, py = P(ref, 2); wire((px, py), (px, py + 2.54)); power("GND", px, py + 2.54)
+        else:
+            stub(nets[1], ref, 2, -10.16)
+    place("Connector:Screw_Terminal_01x04", "J20", "INA3221", 99.06, y, fp="WeatherStation:Morsetto_1x04_P5.08mm", ds=DSH + "phoenix_mkds_1.5_datasheet.pdf",
+          ref_at=(0, -7.6, "center"), val_at=(0, -5.6, "center"), fields={**f, "Nota": "1 = POW, 2 = CH1, 3 = CH2, 4 = CH3: stessi nomi del modulo CJMCU-3221"})
+    for n, net in ((1, "POW"), (2, "VBAT_IN"), (3, "BAT_P"), (4, "CHG_OUT")):
+        stub(net, "J20", n, -12.7)
+    text("J20: 1 POW, 2 CH1 (scheda), 3 CH2 (batteria), 4 CH3 (caricatore).\n"
+         "I pin GND del modulo accanto ai canali non si collegano.", 107.95, 247.65)
+    TP("TP5", "POW", 127.0, 259.08); stub("POW", "TP5", 1, 10.16)
+    y = 271.78
+    for i, (ref, val, net) in enumerate((("JP5", "SENZA INA CH1", "VBAT_IN"), ("JP6", "SENZA INA CH2", "BAT_P"), ("JP7", "SENZA INA CH3", "CHG_OUT"))):
         x = 38.1 + 45.72 * i
         place("Jumper:Jumper_2_Open", ref, val, x, y, fp="Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", ref_at=(0, -5.6, "center"),
               val_at=(0, -3.6, "center"), fields={"MPN": "strip 1x02", "Nota": "aperto (default) = corrente nello shunt; chiuso = canale scavalcato, solo senza INA3221"})
-        l, r_ = P(ref, 1), P(ref, 2)
-        wire(l, (l[0] - 8.89, l[1])); label(a, l[0] - 8.89, l[1]); wire(r_, (r_[0] + 8.89, r_[1])); label(b, r_[0] + 8.89, r_[1], "left")
-    text("BAT_N: negativo di pannello, caricatore e batteria, a monte di Q1. MAI collegato al GND della scheda.\n"
-         "JP5-JP7 chiusi = funzionamento senza modulo INA3221 (con il modulo montato la misura del canale legge circa 0).\n"
-         "Una sola batteria: J24 oppure J10.", 17.78, 275.59)
+        stub("POW", ref, 1, -8.89); stub(net, ref, 2, 10.16)
+    text("Senza modulo INA3221 si chiudono JP5, JP6 e JP7: la stazione funziona, senza misure di corrente.", 17.78, 278.13)
+
+
+def caricatore():
+    block("9. CARICATORE SOLARE CN3791  (buck 300 kHz, 4,2 V, 0,8 A)", 412.75, 15.24, 580.39, 133.35)
+    y = 50.8
+    # protezione da pannello invertito: P-MOSFET in serie, drain verso il pannello
+    place("Transistor_FET:AO3401A", "Q5", "AO3401A", 434.34, y + 2.54, 90, fp=FP_SOT, ds=DSH + "ao3401a_datasheet.pdf", ref_at=(0, -9.2, "center"), val_at=(0, -7.2, "center"),
+          fields={"MPN": "AO3401A", "Nota": "1 = G, 2 = S, 3 = D; pannello invertito = spento"})
+    stub("PV_P", "Q5", 3, -10.16)
+    SR("R26", "100k", 434.34, 62.23); power("GND", *P("R26", 2))
+    SOTD("BZX84C10", "D8", 445.77, 54.61, "BZX84C10 (Diodes Inc.)", "bzx84c_diodes_datasheet.pdf", "limita VGS di Q5 a 10 V; 1 = A, 3 = K")
+    wire(P("Q5", 1), P("R26", 1), P("D8", 1))
+    CP("C18", "100uF", 463.55, y + 3.81, "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm", "elettrolitico 100uF 35V bassa ESR")
+    SC("C19", "10uF", 476.25, y + 3.81, True); SC("C27", "100nF", 486.41, y + 3.81)
+    place("Transistor_FET:AO3401A", "Q4", "AO3401A", 499.11, y + 2.54, 90, "y", fp=FP_SOT, ds=DSH + "ao3401a_datasheet.pdf", ref_at=(0, -9.2, "center"), val_at=(0, -7.2, "center"),
+          fields={"MPN": "AO3401A", "Nota": "interruttore del buck; 1 = G, 2 = S, 3 = D"})
+    wire(P("Q5", 2), P("D8", 3), (459.74, y), P("C18", 1), P("C19", 1), P("C27", 1), P("Q4", 2)); label("VPV", 453.39, y); flag(459.74, y, 5)
+    for c in ("C18", "C19", "C27"):
+        power("GND", *P(c, 2))
+    p = P("Q4", 1); wire(p, (p[0], p[1] + 2.54)); label("DRV", p[0], p[1] + 2.54)
+    sma = dict(fp=FP_SMA, ds=DSH + "stps2h100_datasheet.pdf")
+    place("Device:D_Schottky", "D6", "STPS2H100A", 516.89, y, 0, "y", ref_at=(0, -4.4, "center"), val_at=(0, -2.6, "center"),
+          fields={"MPN": "STPS2H100A (SMA)", "Nota": "blocca il ritorno dalla batteria di notte"}, **sma)
+    wire(P("Q4", 3), P("D6", 2)); label("BUCK_D", 504.19, y)
+    place("Device:D_Schottky", "D7", "STPS2H100A", 525.78, y + 3.81, 270, fields={"MPN": "STPS2H100A (SMA)", "Nota": "ricircolo"}, **V, **sma)
+    power("GND", *P("D7", 2))
+    place("Device:L", "L1", "47uH", 543.56, y, 90, fp="Inductor_SMD:L_12x12mm_H8mm", ds=DSH + "cdrh127_sumida_datasheet.pdf", ref_at=(0, -4.4, "center"), val_at=(0, -2.6, "center"),
+          fields={"MPN": "Sumida CDRH127NP-470MC (Isat 3,6 A, 0,10 ohm)", "Da_confermare": "pezzo acquistato: schermato 12x12 mm, Isat >= 2 A"})
+    wire(P("D6", 1), P("D7", 1), P("L1", 1)); label("BUCK_SW", 527.05, y)
+    SR("R1", "0R15", 558.8, y, 90, True, mpn="shunt 1% 0,25 W")
+    wire(P("L1", 2), P("R1", 1)); label("CSP", 548.64, y)
+    CP("C22", "47uF", 567.69, y + 3.81, "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm", "elettrolitico 47uF 16V bassa perdita (es. serie Nichicon UKL)")
+    SC("C23", "10uF", 567.69, 72.39, True, volt="25V"); power("GND", *P("C22", 2)); power("GND", *P("C23", 2))
+    wire(P("R1", 2), P("C22", 1), (577.85, y), (577.85, 68.58), P("C23", 1)); label("CHG_OUT", 577.85, 66.04, "left")
+    # rete RC di smorzamento, non montata
+    SR("R33", "10", 525.78, 72.39, dnp=True, big=True); SC("C26", "1nF", 525.78, 80.01, dnp=True)
+    wire(P("R33", 2), P("C26", 1)); stub("BUCK_SW", "R33", 1, -10.16); power("GND", *P("C26", 2))
+    text("R33, C26 NON MONTATI:\nsmorzamento, solo se\nservono (oscillazioni).", 535.94, 70.0, 1.0)
+    # controllore
+    place("WeatherStation:CN3791", "U3", "CN3791", 494.03, 97.79, fp="WeatherStation:SSOP-10_3.9x4.9mm_P1.00mm_HandSolder", ds=DSH + "cn3791_en_datasheet.pdf",
+          ref_at=(-8.89, -15.4, "center"), val_at=(6.35, -15.4, "center"), fields={"MPN": "CN3791 (SSOP-10, 4,2 V)"})
+    x = 468.63
+    v9, v1 = P("U3", 9), P("U3", 1)
+    SC("C20", "100nF", x, r2((v9[1] + v1[1]) / 2))
+    wire(v9, P("C20", 1), (x - 7.62, v9[1])); label("VPV", x - 7.62, v9[1]); wire(v1, P("C20", 2))
+    stub("MPPT", "U3", 6, -13.97)
+    c5 = P("U3", 5)
+    SR("R24", "120", x, c5[1] + 3.81); SC("C21", "220nF", x, c5[1] + 11.43)
+    wire(c5, P("R24", 1)); wire(P("R24", 2), P("C21", 1)); power("GND", *P("C21", 2)); power("GND", *P("U3", 2))
+    stub("DRV", "U3", 10, 8.89); stub("CSP", "U3", 8, 8.89); stub("CHG_OUT", "U3", 7, 11.43)
+    for ref, val, n in (("D12", "ROSSO", 3), ("D13", "VERDE", 4)):
+        cx, cy = P("U3", n)
+        place("Device:LED", ref, val, cx + 20.32, cy, fp="LED_THT:LED_D3.0mm", ref_at=(0, -4.6, "center"), val_at=(0, -2.8, "center"),
+              fields={"MPN": "LED 3 mm " + val.lower(), "Nota": "acceso = in carica" if n == 3 else "acceso = carica finita"})
+        wire((cx, cy), P(ref, 1))
+    a, b = P("D12", 2), P("D13", 2)
+    place("Device:R", "R25", "2k2", a[0] + 5.08, a[1] - 3.81, fp=FP_R, fields={"MPN": "film metallico 1% 1/4W"}, **V)
+    wire(b, (P("R25", 2)[0], b[1]), P("R25", 2)); wire(a, P("R25", 2)); stub("VPV", "R25", 1, 0, -2.54, "right")
+    # partitori sul pannello
+    for x, top, tv, bot, bv, net, thru in ((424.18, "R22", "36k", "R23", "10k", "MPPT", True), (443.23, "R27", "100k", "R28", "12k", "VPAN_ADC", False)):
+        yy = 87.63
+        if thru:
+            place("Device:R", top, tv, x, yy, fp=FP_R, fields={"MPN": "film metallico 1% 1/4W", "Da_confermare": "dipende dal pannello: tabella in hardware/README.md"}, **V)
+        else:
+            SR(top, tv, x, yy)
+        SR(bot, bv, x, yy + 7.62); wire(P(top, 2), P(bot, 1)); power("GND", *P(bot, 2)); stub("VPV", top, 1, 0, -2.54, "right")
+        m = P(bot, 1)
+        if thru:
+            wire(m, (x + 15.24, m[1])); label(net, x + 15.24, m[1], "left")
+        else:
+            SC("C25", "100nF", x + 11.43, m[1] + 3.81); power("GND", *P("C25", 2)); wire(m, P("C25", 1), (x + 11.43, m[1] - 7.62)); label(net, x + 11.43, m[1] - 7.62, "left")
+    text("R22 imposta la tensione di lavoro del pannello: V = 1,205 x (1 + R22/10k) = 5,54 V.  \n"
+         "R1 imposta la corrente: 0,12 V / 0,15 ohm = 0,8 A.  "
+         "VPAN_ADC = VPV / 9,33: 28 V -> 3,00 V.  Tutto cio' che sta su VPV e' alimentato solo dal pannello.", 416.56, 126.37)
+
+
+def protezione():
+    block("10. PROTEZIONE CELLA E BATTERIA INVERTITA  (negativo: BAT_N, Q7, Q8, Q1, GND)", 412.75, 135.89, 580.39, 217.17)
+    y = 193.04
+    n = dict(fp=FP_SOT, ds=DSH + "ao3400a_datasheet.pdf")
+    for ref, x, mir, nota in (("Q7", 466.09, None, "ferma la scarica"), ("Q8", 481.33, "y", "ferma la carica"), ("Q1", 520.7, "y", "batteria invertita")):
+        place("Transistor_FET:AO3400A", ref, "AO3400A", x, y - 2.54, 270, mir, ref_at=(0, 6.0, "center"), val_at=(0, 8.0, "center"),
+              fields={"MPN": "AO3400A", "Nota": nota + "; 1 = G, 2 = S, 3 = D"}, **n)
+    wire(P("Q7", 3), P("Q8", 3)); label("BAT_M", 471.17, y)
+    wire(P("Q8", 2), P("Q1", 3)); label("P_N", 502.92, y)
+    g = P("Q1", 2); wire(g, (g[0], y + 2.54)); power("GND", g[0], y + 2.54)
+    place("Battery_Management:DW01A", "U4", "DW01A", 473.71, 163.83, fp="Package_TO_SOT_SMD:SOT-23-6_Handsoldering", ds=DSH + "dw01a_hmsemi_datasheet.pdf",
+          ref_at=(-5.08, -6.8, "center"), val_at=(3.81, -6.8, "center"), fields={"MPN": "DW01A (H&M Semi, SOT-23-6)", "Nota": "1 = OD, 2 = CS, 3 = OC, 4 = TD, 5 = VCC, 6 = GND"})
+    nc("U4", 4)
+    od, oc = P("U4", 1), P("U4", 3)
+    for a, q in ((od, "Q7"), (oc, "Q8")):
+        t = P(q, 1); wire(a, (a[0], 179.07), (t[0], 179.07), t)
+    vcc, vss = P("U4", 5), P("U4", 6)
+    SC("C24", "100nF", 449.58, vcc[1] + 3.81)
+    SOTD("BAT54", "D10", 435.61, vcc[1] + 3.81, "BAT54 (Diodes Inc. BAT54-7-F)", "bat54_diodes_datasheet.pdf", "salva U4 con batteria invertita; 1 = A, 3 = K")
+    SR("R31", "1k", 425.45, vcc[1], 90)
+    stub("BAT_P", "R31", 1, -6.35)
+    wire(P("R31", 2), P("D10", 3), (441.96, vcc[1]), P("C24", 1), vcc)
+    b = P("C24", 2)[1]
+    wire(P("D10", 1), P("C24", 2), (459.74, b), (459.74, vss[1]), vss); wire((459.74, b), (459.74, y))
+    wire((430.53, y), (459.74, y), P("Q7", 2)); label("BAT_N", 430.53, y); flag(430.53, y, 7); flag(441.96, vcc[1], 6)
+    SR("R32", "1k", 495.3, P("U4", 2)[1], 90); wire(P("U4", 2), P("R32", 1)); c = P("R32", 2); wire(c, (c[0], y))
+    place("Jumper:Jumper_2_Open", "JP8", "SENZA PROT. CELLA", 481.33, 210.82, fp="Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", ref_at=(0, -5.6, "center"),
+          val_at=(0, -3.6, "center"), fields={"MPN": "strip 1x02", "Nota": "chiudere solo con cella gia' protetta: scavalca Q7 e Q8, non Q1"})
+    stub("BAT_N", "JP8", 1, -8.89); stub("P_N", "JP8", 2, 8.89)
+    # comando di Q1: acceso solo se la batteria e' presente e diritta
+    place("Transistor_BJT:MMBT3906", "Q6", "MMBT3906", 542.29, 163.83, 0, "x", fp=FP_SOT, ds=DSH + "mmbt3906_diodes_datasheet.pdf", ref_at=(5.08, -1.27, "left"), val_at=(5.08, 1.27, "left"),
+          fields={"MPN": "MMBT3906 (Diodes Inc.)", "Nota": "1 = B, 2 = E, 3 = C"})
+    SR("R29", "2M2", 527.05, 163.83, 90); wire(P("R29", 2), P("Q6", 1)); stub("BAT_N", "R29", 1, -10.16)
+    e, k = P("Q6", 2), P("Q6", 3)
+    SOTD("BAT54", "D9", 565.15, 163.83, "BAT54 (Diodes Inc. BAT54-7-F)", "bat54_diodes_datasheet.pdf", "scarica subito il gate di Q1 se POW crolla; 1 = A, 3 = K")
+    d3, d1 = P("D9", 3), P("D9", 1)
+    top, gy = 154.94, 177.8
+    wire(e, (e[0], top), (d3[0], top), d3); wire((e[0], top), (534.67, top)); label("POW", 534.67, top)
+    SR("R30", "2M2", k[0], gy + 3.81); power("GND", *P("R30", 2))
+    wire(k, (k[0], gy), P("R30", 1)); wire(d1, (d1[0], gy), (k[0], gy)); g = P("Q1", 1); wire((k[0], gy), (g[0], gy), g); label("INV_G", 524.51, gy)
+    # spegnimento rapido: se P_N sale sopra il GND (batteria invertita inserita a caldo) il gate va subito a zero
+    place("Transistor_BJT:MMBT3904", "Q9", "MMBT3904", 571.5, 187.96, fp=FP_SOT, ds=DSH + "mmbt3904_diodes_datasheet.pdf", ref_at=(-1.27, 5.2, "right"), val_at=(-1.27, 7.2, "right"),
+          fields={"MPN": "MMBT3904 (Diodes Inc.)", "Nota": "1 = B, 2 = E, 3 = C"})
+    k = P("Q9", 3); wire(k, (k[0], gy), (d1[0], gy)); power("GND", *P("Q9", 2))
+    SR("R34", "10k", 560.07, 187.96, 90); wire(P("R34", 2), P("Q9", 1)); stub("P_N", "R34", 1, -6.35)
+    text("Q1 conduce solo se la cella tira la base di Q6\nsotto POW, cioe' se e' presente e diritta.\n"
+         "Invertita: BAT_N sale sopra POW, Q6 spento,\nQ1 aperto anche col caricatore acceso.", 525.78, 201.93)
 
 
 def main():
-    alimentazione(); ramo_sensori(); ingressi(); devkit(); lora(); varie(); rj(); morsetti()
+    alimentazione(); ramo_sensori(); ingressi(); devkit(); lora(); varie(); rj(); morsetti(); caricatore(); protezione()
     text("NOTE\n"
-         "1. Solo foro passante. Nessun boost 5 V, nessun pull-up a 5 V.\n"
+         "1. Tutto saldabile a mano: foro passante e SMD con piedini esterni. Nessun 5 V.\n"
          "2. Sempre su 3V3: U1, radio, pull-up RAIN/BTN. Il resto e' su 3V3_SW.\n"
          "3. Moduli esterni: LED da rimuovere; AS5600 in modo 3,3 V; sonda terreno <= 3,3 V.\n"
          "4. Piedinature TO-92 dai datasheet citati nel README: altro produttore = ricontrollare.\n"
          "5. DA CONFERMARE: prese RJ (J11-J16), modulo LoRa (J17), F1, polarita' del cavo JST per J10,\n"
-         "   morsetti a vite (J19-J25).", 205.74, 238.76)
+         "   morsetti a vite (J19, J20, J24), pannello (R22), induttanza L1.", 205.74, 238.76)
     missing = {k for k in pinpos if not k[0].startswith("#")} - used_pins
     assert not missing, missing
     emit_wires()
     sch = ["kicad_sch", ["version", "20250114"], ["generator", Q("gen_schema")], ["generator_version", Q("9.0")], ["uuid", Q(ROOT_UUID)],
-           ["paper", Q("A3")],
+           ["paper", Q("User"), 594, 297],
            ["title_block", ["title", Q("WeatherStation - stazione meteo LoRa ESP32-C6")], ["date", Q(DATE)], ["rev", Q(REV)],
             ["comment", 1, Q("Generato da hardware/scripts/gen_schema.py: non modificare a mano")],
             ["comment", 2, Q("Stato: progettato, non validato su hardware")]],
