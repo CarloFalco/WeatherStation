@@ -76,8 +76,11 @@ Pin 1 e 6 non collegati.
 (*) jumper di selezione: GND sul pin 2 (cablaggio v1.0) o sul pin 3 (cavi con i due poli centrali). L'utente sceglie dopo misura col multimetro.
 Serigrafare il nome di ogni connettore: sono identici e scambiarli può danneggiare un sensore.
 
-## Modulo LoRa (header 8 pin, passo 2,54, stesso ordine della v1.0)
-1 GND, 2 DIO0, 3 RESET, 4 NSS, 5 SCK, 6 MISO, 7 MOSI, 8 3V3.
+## Modulo LoRa (saldato sul PCB, D-049)
+HopeRF RFM95W 868 MHz, 16 x 16 mm, 16 piazzole a mezzo foro sui bordi, passo 2 mm (foto in `docs/SX1276/`, `docs/riferimenti/rfm95w_datasheet.pdf`).
+1 GND, 2 MISO, 3 MOSI, 4 SCK, 5 NSS, 6 RESET, 7 DIO5, 8 GND, 9 ANT, 10 GND, 11 DIO3, 12 DIO4, 13 3V3, 14 DIO0, 15 DIO1, 16 DIO2.
+Usati: SPI, NSS, RESET, DIO0; gli altri DIO restano liberi. Sostituisce l'header a 8 pin J17.
+Antenna: pista a 50 ohm da ANT a un connettore sul PCB; due posizioni alternative (U.FL e SMA) scelte con un resistore da 0 ohm (D-021). Mai trasmettere senza antenna collegata.
 
 ## Moduli esterni: controlli da scrivere nel manuale di montaggio
 - Rimuovere i LED di alimentazione dai breakout.

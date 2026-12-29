@@ -19,7 +19,7 @@ Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget ene
 ## Lavori in parallelo (se la sessione si interrompe: controllare i file non committati e riprendere)
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
-| Fase 1: schema elettrico | pcb-engineer | `hardware/` | verifica su `46ac6da` FAIL, correzioni piccole in corso: G1 Q9 può bloccare la carica con cella scarica, G2 filo POW mancante = nessuna carica, più M1-M5, J24 da togliere (D-047) e blocco gelo da aggiungere (D-048). Poi nuova verifica, poi PCB |
+| Fase 1: schema elettrico | pcb-engineer | `hardware/` | verifica su `46ac6da` FAIL, correzioni piccole in corso: G1 Q9 può bloccare la carica con cella scarica, G2 filo POW mancante = nessuna carica, più M1-M5, J24 da togliere (D-047) e blocco gelo da aggiungere (D-048), RFM95W saldato sul PCB (D-049). Poi nuova verifica, poi PCB |
 | Fase 3: PCB | pcb-engineer | `hardware/` | da rifare dopo il PASS dello schema. `.kicad_pcb`, gerber, STEP e `meccanica.yaml` sono della VECCHIA scheda: NON ordinare |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | SOSPESA dall'utente (D-046); nessun rilievo aperto sui pezzi, manca il foro di estrazione nel provino (N7) |
 | Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | adattata a D-045, `check.py` verde (135 test native); manca la verifica indipendente. Da allineare allo schema definitivo: `VPAN_DIVIDER` in `pins.h` (11,0 provvisorio) e voci di riposo del budget (CN3791, protezione cella, BAV99) |

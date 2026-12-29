@@ -52,3 +52,4 @@ Formato: data | ID | decisione | motivo | chi l'ha presa.
 | 2026-12-29 | D-046 | Lavoro CAD sospeso su richiesta dell'utente; correzioni N1-N8 incomplete e non salvate in un commit. Il contenitore andrà rifatto sulla nuova scheda | Scheda e moduli interni cambiano | utente |
 | 2026-12-29 | D-047 | Batteria solo sul connettore JST XH J10; tolto il morsetto J24 (modifica D-036) | Il pannello avvitato per errore sul morsetto batteria rovinerebbe la scheda o sovraccaricherebbe la cella | utente |
 | 2026-12-29 | D-048 | Blocco autonomo della carica sotto 0 °C sul PCB, con jumper di esclusione | La carica al gelo danneggia la cella; il CN3791 non misura la temperatura | utente |
+| 2026-12-29 | D-049 | Modulo RFM95W saldato direttamente sul PCB della stazione al posto dell'header J17; uscita antenna su U.FL o SMA a scelta | Richiesta dell'utente (modulo); due connettori perché il tipo di cavetto non è ancora scelto | utente (modulo), orchestratore (antenna) |
