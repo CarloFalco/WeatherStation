@@ -37,6 +37,7 @@ EXTRA = [
     ("(J17)", "strip femmina 1x8 OPPURE presa JST XH 8 poli", "passo 2,54 altezza 8,5 mm / B8B-XH-A passo 2,50", "una sola delle due; XH con le tacche verso la fila 2,54",
      "quale serve dipende dal modulo e dal cavo", 1),
     ("(J10)", "connettore volante JST XH 2 poli", "XHP-2 + 2 contatti a crimpare serie SXH", "cavo batteria verso J10", "polarita' del cavo da misurare", 1),
+    ("(batteria)", "fusibile 3 A con portafusibile in linea", "5x20 mm o lamellare", "obbligatorio: sul filo + della batteria, vicino alla cella", "", 1),
     ("(JP1 JP2 JP3)", "cappuccio per ponticello", "passo 2,54", "JP4-JP7 sono aperti nella configurazione di default; 3 in piu' per JP5-JP7 se manca l'INA3221", "", 6),
 ]
 with (FAB / f"{PROJ}_bom.csv").open("a", encoding="utf8", newline="") as f:

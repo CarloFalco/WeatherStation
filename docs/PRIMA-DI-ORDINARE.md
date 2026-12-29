@@ -44,6 +44,11 @@ Servono: stampante, righello o calibro, tester, i pezzi elencati sotto.
 - [ ] Rileggi `docs/cablaggio-alimentazione.md` e controlla di avere i fili per tutti e sette i morsetti.
 
 ## 4. Componenti
+- [ ] **Batteria**: cella 18650 con protezione integrata. Annota marca e modello.
+- [ ] **Fusibile da 3 A con portafusibile in linea** per il filo + della batteria: obbligatorio, va vicino alla cella.
+- [ ] **Caricatore solare**: col tester, a modulo scollegato, IN- e BAT- sono in continuità. Annota modello e corrente di carica.
+- [ ] **Modulo INA3221**: i tre canali sono isolati fra loro e gli shunt sono da 100 mOhm (sigla R100).
+- [ ] **Pannello**: tensione a vuoto misurata sotto il sole, sotto i 20 V. Annotala.
 - [ ] **F1** (fusibile ripristinabile, 1 A): misura la resistenza da freddo, deve essere al massimo circa 0,3 ohm. I piedini distano 5,1 mm e sono sfalsati di 1,2 mm.
 - [ ] **Piedinatura dei transistor e del regolatore.** Cerca il datasheet del codice **e del produttore** che hai comprato. Guardando il lato piatto con la scritta, piedini in basso, da sinistra a destra:
 

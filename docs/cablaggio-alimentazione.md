@@ -51,7 +51,10 @@ Con il modulo montato i tre ponticelli restano **aperti**: se ne dimentichi uno 
 Usa cappucci da almeno 2 A.
 
 ## Regole
-- **Batteria per ultima**, dopo aver controllato la polarità col tester. Per scollegare, batteria per prima.
+- **Fusibile da 3 A OBBLIGATORIO** in un portafusibile sul filo + della batteria, il più vicino possibile alla cella, e cella **con protezione** integrata. Sulla scheda non c'è fusibile fra la batteria e i morsetti (F1 protegge solo ciò che sta dopo CH1): senza, un corto può incendiare fili e piste.
+- **Ordine di collegamento**: 1) moduli e fili ai morsetti, con fusibile della batteria estratto e pannello scollegato o coperto; 2) controllo delle polarità col tester; 3) batteria, inserendo il fusibile; 4) pannello per ultimo. Per scollegare: prima il pannello, poi la batteria.
+- **Etichetta ogni filo** con nome e segno prima di avvitarlo: i sette morsetti sono uguali e pannello e batteria non vanno mai scambiati.
+- **Vale la scritta, non la forma della piazzola**: sui morsetti la piazzola quadrata è il "-" (o IN-), su J10 è il "+".
 - **Una sola batteria**: J24 oppure J10, mai due insieme.
 - **Negativi**: i morsetti "-" sono collegati fra loro, ma **non** sono il GND della scheda. Non unirli al GND dell'INA3221, delle prese RJ, dei punti di prova o della DevKit: si scavalcherebbe Q1, la protezione da inversione (D-016).
   I negativi di pannello e caricatore sono in comune: usa un caricatore con IN- e BAT- uniti, come i moduli CN3791. Verificalo col tester.
@@ -62,15 +65,16 @@ Usa cappucci da almeno 2 A.
 ## Che cosa succede se si sbaglia
 | Errore | Conseguenza |
 |--------|-------------|
-| Batteria invertita su J24 o J10 | la scheda è protetta da Q1; **caricatore e INA3221 possono guastarsi** |
-| Pannello invertito su J19 | la scheda non ne risente; caricatore e INA3221 possono guastarsi |
+| **Batteria invertita su J24 o J10** | **PERICOLO: quasi un corto della batteria attraverso il caricatore**, con surriscaldamento possibile. Q1 protegge solo la scheda |
+| **Pannello sul morsetto 6 (batteria)** | **la tensione del pannello (7,5-8,6 V stimati) supera il massimo di 6,5 V del regolatore**: regolatore distrutto, forse anche DevKit e radio |
+| Batteria sul morsetto 1 (pannello) | non alimenta la scheda; il caricatore può guastarsi |
+| Pannello invertito su J19 | caricatore e INA3221 possono guastarsi; la corrente può passare anche dal GND del cavo RJ di J12 |
 | Caricatore, ingresso invertito su J21 | la scheda non ne risente; il caricatore può guastarsi |
 | Caricatore, uscita invertita su J22 | **corto della batteria attraverso il caricatore**: guasto e surriscaldamento possibili |
 | Caricatore, ingresso e uscita scambiati (J21 con J22) | non carica; il caricatore può guastarsi |
 | Filo "-" collegato al GND della scheda | tutto sembra funzionare, ma la protezione da inversione non c'è più |
 
-Fra la batteria e J24/J10 non c'è fusibile sulla scheda (F1 protegge solo ciò che sta dopo CH1): usa una cella **con protezione** integrata.
-Consigliato un fusibile da 3 A sul filo + della batteria.
+Conseguenze ricavate dallo schema, non provate.
 
 ## Fili
 - Sezione 0,5-1,5 mm² (AWG 20-16), spelatura 7 mm, puntalino a crimpare se il filo è a trefoli. Coppia di serraggio 0,5-0,6 Nm (datasheet Phoenix MKDS 1,5).
