@@ -1,5 +1,7 @@
 # Prima di ordinare il PCB
 
+> **NON ORDINARE ORA**: la scheda è in riprogettazione (D-044). I gerber attuali e quelli di `v4.0.0-alpha.4` sono superati.
+
 Controlli da fare con i pezzi in mano. Finché una casella è vuota, non ordinare: un errore qui rende inutilizzabile la scheda.
 Se qualcosa non torna, annota cosa e di quanto, e fermati.
 

@@ -2,11 +2,11 @@
 
 Punto-punto: 868,1 MHz, BW 125 kHz, SF7, CR 4/5, sync 0x12, preambolo 8, CRC attivo, 14 dBm. Rispettare duty cycle 1% (EU868).
 
-## Telemetria (stazione -> base), JSON compatto, <= 250 byte
-`{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"rk":0.4743,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3}`
-Unità: t degC; rh %; p hPa; rain mm dall'ultima consegna confermata, due decimali; rc impulsi di pioggia cumulativi (intero 0-65535, poi riparte da 0); rk mm per impulso tarati sulla stazione, quattro decimali (0,01-10); ws/wg m/s; wd gradi (0 = Nord, orario); soil %; vbat V; soc %; ibat/ipan/iload mA (ibat positiva = carica).
-`ibat` = corrente del caricatore (INA CH2) - corrente del carico (INA CH1); assente se manca uno dei due canali (D-028).
-`id`: 1-12 caratteri `A-Z a-z 0-9 - _`. `fw`: 1-14 caratteri. Con ogni campo alla massima lunghezza il frame è di 246 byte (D-029, D-032).
+## Telemetria (stazione -> base), JSON compatto, <= 255 byte (massimo dell'SX1276)
+`{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"rk":0.4743,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3,"vp":62}`
+Unità: t degC; rh %; p hPa; rain mm dall'ultima consegna confermata, due decimali; rc impulsi di pioggia cumulativi (intero 0-65535, poi riparte da 0); rk mm per impulso tarati sulla stazione, quattro decimali (0,01-10); ws/wg m/s; wd gradi (0 = Nord, orario); soil %; vbat V; soc %; ibat/ipan/iload mA (ibat positiva = carica); vp tensione del pannello in decimi di volt, intero 0-286.
+`ibat` = INA CH2; `iload` = INA CH1; `ipan` = -INA CH3, cioè la corrente di carica all'uscita del caricatore (sul lato batteria, non quella del pannello). Vedi D-045.
+`id`: 1-12 caratteri `A-Z a-z 0-9 - _`. `fw`: 1-14 caratteri. Con ogni campo alla massima lunghezza il frame è di 255 byte (D-029, D-032, D-045).
 I campi di un sensore guasto sono assenti. Il test di codifica verifica il caso di lunghezza massima.
 
 ### Pioggia senza doppio conteggio (D-027, D-032)

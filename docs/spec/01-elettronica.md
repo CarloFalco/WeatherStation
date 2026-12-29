@@ -7,6 +7,7 @@
 | 1 | RAIN | LP GPIO, sveglia EXT1, attivo basso |
 | 2 | BTN_RESET | LP GPIO, sveglia EXT1, attivo basso |
 | 3 | ANEMO | LP GPIO, attivo basso, conteggio impulsi |
+| 4 | VPAN_ADC | ADC1_CH4, tensione del pannello (D-045). MTMS: allo strapping sceglie solo il fronte SDIO, non usato |
 | 6 | I2C_SDA | |
 | 7 | I2C_SCL | |
 | 10 | SENS_EN | alto = ramo sensori acceso |
@@ -17,7 +18,7 @@
 | 22 | LORA_RST | |
 | 23 | LORA_DIO0 | |
 
-Liberi: 11 (portarlo a un header di espansione). Da non usare: 4, 5, 8 (LED RGB), 9, 15 (strapping), 12, 13 (USB), 16, 17 (UART).
+Liberi: 11 (portarlo a un header di espansione). Da non usare: 5, 8 (LED RGB), 9, 15 (strapping), 12, 13 (USB), 16, 17 (UART).
 Prima del PCB il firmware-engineer e il pcb-engineer verificano la tabella sul datasheet ESP32-C6 e sullo schema della scheda (strapping, funzioni LP, hold in deep sleep).
 
 ## Header della scheda (dall'alto, pin 1 -> 16)
@@ -26,13 +27,20 @@ Prima del PCB il firmware-engineer e il pcb-engineer verificano la tabella sul d
 La distanza tra le due file va presa dal disegno meccanico/DXF ufficiale Espressif, salvato in `docs/riferimenti/`.
 
 ## Alimentazione
-Catena: pannello -> [INA CH3] -> caricabatterie solare 1S (modulo esterno) -> [INA CH2] -> batteria;
-uscita batteria -> [INA CH1] -> connettore VBAT del PCB -> fusibile ripristinabile -> LDO MCP1700-3302E (TO-92) -> 3V3.
-- Tutti i cavi di potenza arrivano a morsetti a vite sul PCB (D-036): PANNELLO, CARICATORE (ingresso e uscita batteria), BATTERIA, INA3221 (CH1, CH2, CH3, ciascuno IN+ e IN-). La catena sopra si chiude con le piste; il modulo INA3221 resta esterno e il suo cavo RJ (J12) porta solo VS, SDA, SCL, GND.
-- I negativi di pannello, caricatore e batteria stanno sulla rete del negativo batteria, a monte della protezione da inversione, MAI sul GND del PCB (D-016).
-- La batteria ha anche il connettore polarizzato J10, in alternativa al morsetto. Un jumper per canale scavalca lo shunt se l'INA3221 non è montato (D-021).
-- NESSUN boost a 5 V: nessun componente del progetto lo richiede.
-- Protezione da inversione di polarità con perdita minima (connettore polarizzato obbligatorio).
+Tutto sul PCB, tranne batteria, pannello e modulo INA3221 (D-044). Il nodo **POW** è il positivo comune:
+```
+pannello -> morsetto -> caricatore CN3791 (sul PCB) -> [INA CH3] -> POW
+batteria <-> morsetto o J10 <-> [INA CH2] <-> POW
+POW -> [INA CH1] -> fusibile ripristinabile -> LDO MCP1700-3302E -> 3V3
+```
+- Morsetti a vite: PANNELLO (+, -), BATTERIA (+, -), INA3221 (POW, CH1, CH2, CH3). Il modulo resta esterno: fili volanti dai suoi pin POW/CH1/CH2/CH3 al morsetto, VS/SDA/SCL/GND dal cavo RJ (J12).
+- Il modulo dell'utente è il CJMCU-3221 viola (`docs/INA3221/`): i tre IN+ sono uniti su POW e ogni canale esce su CHx (IN-). Si usa SENZA modifiche. Da confermare col tester: continuità POW-CHx circa 0,1 ohm su tutti i canali. I pin "GND" accanto ai canali non si collegano.
+- Un jumper per canale (POW-CHx) scavalca lo shunt se il modulo non è montato (D-021).
+- Caricatore: CN3791 (buck, inseguimento del punto di lavoro, ingresso fino a 28 V). Il TP4056 è escluso: massimo assoluto 8 V, contro 7,5-8,6 V stimati a vuoto del pannello. Corrente di carica e tensione di lavoro si impostano con resistori.
+- La batteria invertita non deve causare corti né guasti pericolosi, NEMMENO col pannello collegato e in piena luce.
+- Protezione della cella (scarica, sovraccarica, corto) sul PCB, con chip saldabili a mano e jumper di esclusione per le celle già protette. Resta obbligatorio il fusibile da 3 A vicino alla cella (D-038).
+- NESSUN 5 V sulla scheda (confermato dall'utente): il modulo TPS63020 non serve più.
+- VPAN_ADC: partitore dal positivo del pannello a GPIO4; nessun assorbimento dalla batteria, ingresso protetto fino a 28 V sul pannello.
 - La scheda va alimentata sul lato MODULO, escludendo LDO, bridge USB e LED di bordo. La DevKit ha il jumper J5 che separa il modulo dalle periferiche: verificare sullo schema (versione indicata in serigrafia) da che lato di J5 si trova il pin 3V3 di J1. Se è sul lato periferiche, prevedere sul PCB un pad VMOD da collegare al lato modulo di J5.
 - Prevedere il jumper JP_PWR (sulla scheda: **JP1**) che scollega l'LDO del PCB: si apre quando si programma via USB (e si rimette J5).
 - Condensatori: quelli richiesti dal datasheet dell'LDO + 100-220 uF a bassa perdita vicino al modulo LoRa + 100 nF per ogni alimentazione.
@@ -53,7 +61,7 @@ LoRa resta sul 3V3 fisso e va in sleep via software.
 | BTN_RESET | 47k verso 3V3 fisso | 100 nF |
 Alternative hardware: dove restano due soluzioni valide, il PCB le predispone entrambe con un jumper di scelta (D-021).
 SOIL_ADC: 1 Mohm verso GND, così senza sonda la lettura è riconoscibile come assente.
-Mai pull-up a 5 V. Protezione ESD a foro passante sulle linee che escono dal contenitore.
+Mai pull-up a 5 V. Protezione ESD sulle linee che escono dal contenitore: un BAV99 (SOT-23) per linea al posto delle coppie di 1N4148 (D-044).
 
 ## Connettori RJ (6 posizioni, compatibili con i cavi della scheda v1.0)
 | Connettore | 2 | 3 | 4 | 5 |
@@ -73,7 +81,7 @@ Serigrafare il nome di ogni connettore: sono identici e scambiarli può danneggi
 - Rimuovere i LED di alimentazione dai breakout.
 - AS5600: configurare il modulo per 3,3 V (su alcuni serve un ponticello).
 - Sonda terreno: alimentata a 3,3 V, uscita <= 3,3 V; molte "capacitive v1.2" richiedono un controllo del regolatore.
-- INA3221: shunt da verificare (default 100 mOhm); CH1 carico, CH2 batteria, CH3 pannello.
+- INA3221: shunt da verificare (default 100 mOhm); CH1 carico, CH2 batteria, CH3 uscita del caricatore.
 
 ## Budget energetico (vincolo SYS-04)
 Capacità utile = 80% della nominale. Con 3000 mAh: 2400 / 365 = 6,5 mAh/giorno disponibili.

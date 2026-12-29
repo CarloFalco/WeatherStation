@@ -19,11 +19,11 @@ Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget ene
 ## Lavori in parallelo (se la sessione si interrompe: controllare i file non committati e riprendere)
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
-| Fase 1: schema elettrico | pcb-engineer | `hardware/` | PASS (riverificato con la fase 3) |
-| Fase 3: PCB | pcb-engineer | `hardware/` | PASS su `cc7fc45`: gerber approvati, NON rigenerarli senza nuova verifica. L'ordine resta all'utente dopo `docs/PRIMA-DI-ORDINARE.md`. Tag dopo la chiusura della fase 2 |
-| Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | nessun rilievo aperto; stampabili dopo le misure e il provino (N7: foro di estrazione nel provino in arrivo) |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | PASS, pubblicata in `v4.0.0-alpha.4` |
-| Fase 4b: CAD base | cad-engineer | `cad/` | verifica su `aed357e` FAIL senza bloccanti: N1 nervatura del coperchio a contatto con lo sfiato, N2 scolo non nel punto più basso, N3 filetto SMA troppo corto, più N4-N8 minori; correzioni in corso. NON stampare la base |
+| Fase 1: schema elettrico | pcb-engineer | `hardware/` | RIAPERTA (D-044, D-045): BAV99, caricatore CN3791 e protezione cella integrati, morsetto unico per l'INA3221, VPAN_ADC |
+| Fase 3: PCB | pcb-engineer | `hardware/` | RIAPERTA (D-044): nuova scheda. NON ordinare i gerber di `cc7fc45` / `v4.0.0-alpha.4`: superati |
+| Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | SOSPESA dall'utente (D-046); nessun rilievo aperto sui pezzi, manca il foro di estrazione nel provino (N7) |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | `v4.0.0-alpha.4` valida per la vecchia scheda; da adattare a D-045 (canali INA3221, campo `vp`, GPIO4) e budget |
+| Fase 4b: CAD base | cad-engineer | `cad/` | SOSPESA dall'utente (D-046). In `cad/` ci sono modifiche N1-N8 incomplete e NON committate: non cancellarle. Il check nuovo sul ristagno (N2) non rileva il difetto iniettato. Contenitore da rifare sulla nuova scheda. NON stampare la base |
 | Fase 5: manuale e collaudo | orchestratore | `docs/` | fase 9 del manuale e prove M-01, M-02 scritte; manca la revisione finale |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
