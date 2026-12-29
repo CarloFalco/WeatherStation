@@ -191,17 +191,18 @@ void test_power_signs() {
 }
 
 void test_panel_voltage() {
+    constexpr float k = 112.0f / 12.0f;  // divider of the PCB, pins::VPAN_DIVIDER
     float dv = -1.0f;
-    TEST_ASSERT_TRUE(logic::panelDecivolts(0, 0, 11.0f, dv));  // night
+    TEST_ASSERT_TRUE(logic::panelDecivolts(0, 0, k, dv));  // night
     TEST_ASSERT_EQUAL_FLOAT(0.0f, dv);
-    TEST_ASSERT_TRUE(logic::panelDecivolts(700, 564, 11.0f, dv));  // 6.2 V
+    TEST_ASSERT_TRUE(logic::panelDecivolts(824, 664, k, dv));  // 6.2 V
     TEST_ASSERT_EQUAL_FLOAT(62.0f, dv);
-    TEST_ASSERT_TRUE(logic::panelDecivolts(3226, 2600, 11.0f, dv));
+    TEST_ASSERT_TRUE(logic::panelDecivolts(3802, 3064, k, dv));
     TEST_ASSERT_EQUAL_FLOAT(286.0f, dv);
     dv = -1.0f;
-    TEST_ASSERT_FALSE(logic::panelDecivolts(3300, 2700, 11.0f, dv));  // beyond the field
-    TEST_ASSERT_FALSE(logic::panelDecivolts(4095, 2000, 11.0f, dv));  // saturated
-    TEST_ASSERT_FALSE(logic::panelDecivolts(700, 0, 11.0f, dv));      // calibration failed
+    TEST_ASSERT_FALSE(logic::panelDecivolts(3850, 3100, k, dv));  // beyond the field
+    TEST_ASSERT_FALSE(logic::panelDecivolts(4095, 2000, k, dv));  // saturated
+    TEST_ASSERT_FALSE(logic::panelDecivolts(824, 0, k, dv));      // calibration failed
     TEST_ASSERT_EQUAL_FLOAT(-1.0f, dv);
 }
 

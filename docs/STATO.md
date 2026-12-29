@@ -22,7 +22,7 @@ Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget ene
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | PASS su `e40a06c` (caricatore, protezioni, blocco gelo, RFM95W sul PCB) |
 | Fase 3: PCB | pcb-engineer | `hardware/` | nuovo PCB rev 3.0 in corso. Finché non è verificato, `.kicad_pcb`, gerber, STEP e `meccanica.yaml` nel repository sono della VECCHIA scheda: NON ordinare |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | SOSPESA dall'utente (D-046); nessun rilievo aperto sui pezzi, manca il foro di estrazione nel provino (N7) |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | adattata a D-045, `check.py` verde; budget in allineamento allo schema definitivo; poi verifica indipendente |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | adattata a D-045, `check.py` verde; budget allineato allo schema; verifica indipendente in corso |
 | Fase 4b: CAD base | cad-engineer | `cad/` | SOSPESA dall'utente (D-046). In `cad/` ci sono modifiche N1-N8 incomplete e NON committate: non cancellarle. Il check nuovo sul ristagno (N2) non rileva il difetto iniettato. Contenitore da rifare sulla nuova scheda. NON stampare la base |
 | Fase 5: manuale e collaudo | orchestratore | `docs/` | guide riscritte per la nuova scheda; correzioni C1-C8 alle prove al banco in corso; mancano le posizioni sul PCB e il contenitore nuovo |
 
@@ -44,7 +44,7 @@ gateway.board, batteria, pannello, caricatore, lora, pluviometro.mm_per_impulso,
 - Autonomia: con autoscarica ipotizzata 2,5%/mese il nominale scende a circa 13 mesi, e con reed anemometro fermo chiuso può andare sotto 12. L'utente ha scelto di lasciare 3V3_SW acceso durante il vento (D-022): il margine va confermato con la misura dei consumi.
 - Progetto dentro OneDrive: possibili blocchi di file durante build (consigliato spostarlo).
 - Filtro ANEMO 100 nF con pull-up 100k taglia sopra ~30 m/s: si procede con 10 nF (D-012), stesso footprint: l'utente può ancora cambiarlo.
-- Budget calcolato, non misurato: nominale 20,9 mesi; 13,7 con autoscarica 2%/mese; 9,1 con 5%/mese (cella + protezione, valore generico); peggiore 10,1. Serve il datasheet della cella reale.
+- Budget calcolato, non misurato: nominale 21,3 mesi; 13,9 con autoscarica 2%/mese; 9,1 con 5%/mese (cella + protezione, valore generico); peggiore 8,5 (componenti al massimo e reed pioggia fermo chiuso). TX 63 mA stimati. Serve il datasheet della cella reale.
 - Senza `uploadfs` (config.ini sulla scheda) la stazione non trasmette: va scritto nel manuale di messa in servizio.
 - UART0 TX resta alto da reset a `setup()` (circa 150 ms) anche in `station-release`: non eliminabile dal firmware.
 - Reed fermo chiuso: ANEMO risolto a progetto con D-020 (da applicare in firmware, schema e BOM, poi verificare); RAIN circa 70 uA continui, solo in caso di guasto o basculante bloccato.

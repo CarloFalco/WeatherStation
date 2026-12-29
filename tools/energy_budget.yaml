@@ -22,7 +22,7 @@ autoscarica:             # solo casi riportati, non entra nella verifica dei lim
   protezione_pct_mese:
     v: 3.0
     tipo: stima
-    fonte: "Battery University BU-802b: il circuito di protezione aggiunge circa 3 % al mese. Valore generico per i pacchi, usato solo nel caso riportato cella+protez.: conta di nuovo la voce protezione_cella (piccolo doppio conteggio prudente)."
+    fonte: "Battery University BU-802b: il circuito di protezione aggiunge circa 3 % al mese. Valore generico per i pacchi, usato solo nel caso riportato cella+protez.: conta di nuovo le voci protezione_cella e protezione_interna_cella (doppio conteggio prudente)."
 
 radio:                   # docs/spec/03-protocollo-lora.md
   sf: {v: 7, tipo: spec, fonte: "spec 03"}
@@ -36,6 +36,9 @@ radio:                   # docs/spec/03-protocollo-lora.md
 payload_esempio: '{"type":"data","id":"ws-01","fw":"4.0.0","seq":1,"t":21.4,"rh":63.0,"p":1013.2,"rain":0.60,"rc":1234,"rk":0.4743,"ws":3.2,"wg":5.1,"wd":270,"soil":42,"vbat":3.98,"soc":87,"ibat":-5,"ipan":120,"iload":3,"vp":62}'
 ack_esempio: '{"type":"ack","id":"ws-01","seq":1}'
 
+# Tutte le correnti di riposo sono a 25 C. Il caso caldo NON e' calcolato: le perdite dei diodi e dei
+# condensatori crescono con la temperatura, ma i datasheet danno massimi garantiti solo a 25 C e a
+# 125-150 C. Le voci di riposo coincidono con hardware/scripts/calcoli.py, piu' diodi_protezione.
 correnti_ma:
   esp_deep_sleep:
     v: 0.007
@@ -68,42 +71,65 @@ correnti_ma:
     tipo: datasheet
     fonte: "SX1276 Rev. 7, Table 10 'LoRa Receiver Specification', p. 19: RX LoRa banda 1 (868 MHz), BW 125 kHz, LnaBoost off = 10,3 mA tipico"
   sx1276_tx:
-    v: 45.0
+    v: 63.0
+    peggiore: 87.0
     tipo: stima
-    fonte: "SX1276 Rev. 7, Table 6, p. 14: RFO +13 dBm = 29 mA, PA_BOOST +17 dBm = 87 mA; NESSUNA riga a +14 dBm su PA_BOOST. Il datasheet RFM95W non dichiara se l'antenna e' su RFO o PA_BOOST. Uso 45 mA (interpolazione verso PA_BOOST) come ipotesi prudente; se il modulo usa RFO sono ~29 mA. Da misurare."
+    fonte: "RFM95W sul PCB (D-049), uscita PA_BOOST: RadioLib 8.0.0, SX1278::setOutputPower() usa RFO solo sotto 2 dBm, e config.ini ammette 2-14 dBm. SX1276 Rev. 7, Table 6, p. 14, su PA_BOOST: 87 mA a +17 dBm, 120 mA a +20 dBm; nessuna riga a +14. Tra +17 e +20 il rapporto e' 1,38 ogni 3 dB (circa radice di 2): estrapolato a +14 dBm = 87 / 1,38 = 63 mA. Il valore precedente, 45 mA, interpolava verso i 29 mA dell'uscita RFO, che non si usa. Peggiore = riga a +17 dBm. Da misurare."
   caricatore_quiescente:
-    v: 0.030
+    v: 0.009
+    peggiore: 0.015
     tipo: datasheet
-    fonte: "CN3791 Rev 1.0 (solo cinese), sezione corrente della batteria in sleep, p. 9, letta tramite docs/riferimenti/README.md: ~9 uA su BAT/CSP + ~21 uA verso VCC senza diodo D1 = ~30 uA; con D1 meno. Ora il chip e' sul PCB (D-044), ma lo schema definitivo (D1 presente o no) non c'e' ancora: PROVVISORIO, tengo 30 uA, il caso senza D1. E' la voce di riposo piu' grande."
+    fonte: "CN3791 (hardware/datasheet/cn3791_en_datasheet.pdf): pin BAT e CSP in sleep circa 9 uA a 4,2 V ('Battery Current In Sleep Mode'), massimo 15 uA (tabella, IBAT2). I 21 uA verso VCC valgono solo senza diodo di blocco: sul PCB c'e' D6, la cui perdita e' in diodi_caricatore"
   ina3221_ingressi_spenta:
     v: 0.0015
-    tipo: datasheet
-    fonte: "TI INA3221 SBOS576C, 6.5 Electrical Characteristics, p. 5: leakage ingressi IN+/IN- in power-down 0,5 uA, x 3 canali = 1,5 uA. Con VS (3V3_SW) a 0 V la condizione non e' quella garantita: da verificare in collaudo (Sez. 7.3, p. 11: le tensioni bus possono essere presenti con VS spenta)."
+    peggiore: 0.003
+    tipo: stima
+    fonte: "0,5 uA per canale tipici ASSUNTI a VS spenta, 1 uA nel caso peggiore (hardware/scripts/calcoli.py). TI INA3221 SBOS576C, 6.5, p. 5 da' 0,5 uA in power-down, che non e' la stessa condizione: da verificare in collaudo."
   bjt_spenti:
     v: 0.00005
     peggiore: 0.0001
     tipo: stima
     fonte: "hardware/scripts/calcoli.py: Q2 + Q3 spenti a 25 C"
   diodi_bav99:
-    v: 0.00005
-    peggiore: 0.00005
+    v: 0.00001
+    peggiore: 0.00006
     tipo: datasheet
-    fonte: "BAV99, Diodes Incorporated DS12007 Rev. 30-2 (www.diodes.com/assets/Datasheets/ds12007.pdf), Electrical Characteristics: IR massima 25 nA a VR = 20 V, 25 C. Due linee sempre alimentate (RAIN, BTN_RESET), un diodo in inversa ciascuna: numero PROVVISORIO, da confermare con lo schema D-044. A 150 C sale a 30 uA (VR = 25 V)"
+    fonte: "BAV99 D1 e D2 in inversa: 30 nA massimi ciascuno a 25 V e 25 C (hardware/scripts/calcoli.py, hardware/datasheet/bav99_diodes_datasheet.pdf)"
+  comando_q1:
+    v: 0.00336
+    peggiore: 0.00382
+    tipo: calcolo
+    fonte: "Comando di Q1 contro l'inversione: R29 + R30 = 2,2 Mohm, (2 x 3,7 V) / 2,2 M tipico, (2 x 4,2 V) / 2,2 M peggiore (hardware/scripts/calcoli.py)"
+  diodi_caricatore:
+    v: 0.00008
+    peggiore: 0.002
+    tipo: datasheet
+    fonte: "D6 e D7 STPS2H100A in inversa a 4,2 V, 25 C: massimo 1 uA ciascuno a 100 V (hardware/datasheet/stps2h100_datasheet.pdf); tipico dal grafico, hardware/scripts/calcoli.py"
+  diodi_protezione:
+    v: 0.0002
+    peggiore: 0.004
+    tipo: datasheet
+    fonte: "D10 e D14 BAT54 in inversa sull'alimentazione di U4: 2 uA massimi ciascuno a 25 V e 25 C (hardware/datasheet/bat54_diodes_datasheet.pdf). Tipico sotto 0,2 uA in totale, indicato dal pcb-engineer. Non ancora in hardware/scripts/calcoli.py"
   mosfet_gate:
     v: 0.0
-    peggiore: 0.0001
+    peggiore: 0.0003
     tipo: stima
-    fonte: "hardware/scripts/calcoli.py: gate di Q1 (IRLZ44N)"
+    fonte: "hardware/scripts/calcoli.py: gate di Q1, Q7 e Q8 (AO3400A)"
   condensatori_perdita:
-    v: 0.001
-    peggiore: 0.005
+    v: 0.0012
+    peggiore: 0.0075
     tipo: stima
-    fonte: "hardware/scripts/calcoli.py: C1 + C4, 1 uA ASSUNTO, 5 uA con la formula 0,002CV della serie a bassa perdita"
+    fonte: "hardware/scripts/calcoli.py: C1 + C4 + C17 + C22, 1,2 uA ASSUNTI; 7,5 uA con la formula 0,002CV della serie a bassa perdita"
   protezione_cella:
     v: 0.003
     peggiore: 0.006
+    tipo: datasheet
+    fonte: "DW01A sul PCB: 3,0 uA tipici, 6,0 massimi a 3,6 V (hardware/datasheet/dw01a_hmsemi_datasheet.pdf)"
+  protezione_interna_cella:
+    v: 0.003
+    peggiore: 0.006
     tipo: stima
-    fonte: "PROVVISORIO: 3 uA (6 nel caso peggiore) ASSUNTI in hardware/scripts/calcoli.py. La protezione va sul PCB (D-044) ma il chip non e' ancora scelto: sostituire col valore del suo datasheet. Con una cella gia' protetta si aggiunge la sua"
+    fonte: "Protezione gia' dentro la cella, se presente (config/parametri.yaml: 18650 protetta, da_confermare): ASSUNTA uguale al DW01A, come in hardware/scripts/calcoli.py. Con una cella non protetta e' zero"
   bme280_misura:
     v: 0.714
     tipo: datasheet

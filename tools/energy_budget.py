@@ -27,7 +27,8 @@ PARAMS_FILE = ROOT / "config" / "parametri.yaml"
 DAYS_PER_MONTH = 30.4375
 # Items of "correnti_ma" that flow all the time, as seen by the battery.
 REST_ITEMS = ("esp_deep_sleep", "mcp1700_iq", "sx1276_sleep", "caricatore_quiescente", "ina3221_ingressi_spenta",
-              "bjt_spenti", "diodi_bav99", "mosfet_gate", "condensatori_perdita", "protezione_cella")
+              "bjt_spenti", "diodi_bav99", "comando_q1", "diodi_caricatore", "diodi_protezione", "mosfet_gate",
+              "condensatori_perdita", "protezione_cella", "protezione_interna_cella")
 
 
 def toa_s(payload_bytes: int, r: dict) -> float:
@@ -51,6 +52,7 @@ class Scenario:
     reed_stuck: bool             # RAIN closed all the time, ANEMO during the wind window
     rain_pulses_day: int
     wind_hz: float               # anemometer pulses per second during the sampling window
+    worst_currents: bool = False  # "peggiore" value of the currents that have one (25 C)
     anemo_stuck: bool = False    # anemometer at rest on the magnet during the wind window
     self_discharge_pct_month: float = 0.0
     fault_resets_day: float = 0.0  # watchdog resets caused by a phase that hangs (D-033)
@@ -76,7 +78,8 @@ def switch_drive_ma(sw: dict) -> float:
 
 
 def compute(sc: Scenario, d: dict, params: dict) -> dict:
-    I = {k: x["v"] for k, x in d["correnti_ma"].items()}
+    worst = sc.worst_currents or sc.reed_stuck
+    I = {k: x.get("peggiore", x["v"]) if worst else x["v"] for k, x in d["correnti_ma"].items()}
     T = {k: x["v"] for k, x in d["durate_s"].items()}
     r = d["radio"]
     i_sw = switch_drive_ma(d["interruttore_3v3sw"])
@@ -115,8 +118,7 @@ def compute(sc: Scenario, d: dict, params: dict) -> dict:
             ph[name] = 0.0
     cycle_mas = sum(ph.values())
 
-    # The worst case uses the "peggiore" value of the items that have one.
-    i_rest_ma = sum(d["correnti_ma"][k].get("peggiore", I[k]) if sc.reed_stuck else I[k] for k in REST_ITEMS)
+    i_rest_ma = sum(I[k] for k in REST_ITEMS)
     i_stuck_ma = 0.0
     if sc.reed_stuck:
         i_stuck_ma = vcc / d["ingressi_impulsi"]["rain_pullup_ohm"]["v"] * 1000
@@ -196,6 +198,8 @@ def main() -> int:
         ("peggiore", Scenario("PEGGIORE (retry sempre, ACK mai ricevuto, %d B, reed bloccati chiusi)" % pay_max,
                               pay_max, 2, True, True, d["pioggia_impulsi_giorno"]["peggiore"]["v"],
                               d["risvegli_vento_hz"]["peggiore"]["v"])),
+        ("compon. peggiori", nominal_scenario(d, "NOMINALE con le correnti massime dei componenti a 25 C",
+                                              worst_currents=True)),
         ("autosc. cella", nominal_scenario(d, "NOMINALE + autoscarica cella %.0f %%/mese" % cell,
                                            self_discharge_pct_month=cell)),
         ("anemo chiuso", nominal_scenario(d, "NOMINALE + anemometro fermo con reed chiuso", anemo_stuck=True)),
@@ -230,9 +234,9 @@ def main() -> int:
 
     nom = results[0]
     print("\n--- Sintesi ---")
-    print("%-14s %10s %12s %10s %8s %8s" % ("caso", "riposo uA", "mAs/ciclo", "mAh/g", "mesi", "duty %"))
+    print("%-16s %10s %12s %10s %8s %8s" % ("caso", "riposo uA", "mAs/ciclo", "mAh/g", "mesi", "duty %"))
     for (label, _), res in zip(scenarios, results):
-        print("%-14s %10.1f %12.1f %10.3f %8.1f %8.3f" % (
+        print("%-16s %10.1f %12.1f %10.3f %8.1f %8.3f" % (
             label, res["rest_ua"], res["cycle_mas"], res["total_mah"], res["months"], res["duty"] * 100))
 
     print("\n--- Verifica limiti spec 01 (caso nominale) ---")

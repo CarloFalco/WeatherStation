@@ -57,6 +57,11 @@ class EnergyBudgetTest(unittest.TestCase):
     def test_resting_anemometer_does_not_change_the_quiescent_current(self):
         self.assertEqual(self.nominal(anemo_stuck=True)["rest_ua"], self.nominal()["rest_ua"])
 
+    def test_quiescent_current_matches_the_schematic(self):
+        # hardware/scripts/calcoli.py: 30.0 and 55.8 uA, plus D10 and D14 (0.2 and 4 uA).
+        self.assertAlmostEqual(self.nominal()["rest_ua"], 30.0 + 0.2, delta=0.1)
+        self.assertAlmostEqual(self.nominal(worst_currents=True)["rest_ua"], 55.8 + 4.0, delta=0.1)
+
     def test_gateway_off_and_faulty_phase(self):
         base = self.nominal()
         off = self.nominal(ack_full_windows=True)

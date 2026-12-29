@@ -195,8 +195,10 @@ Sul modulo CJMCU-3221 i tre IN+ sono uniti su POW: una corrente che esce da POW 
   se manca un filo CHx: il firmware non può distinguerlo da una corrente nulla.
 - `vp`: il rapporto del partitore è la costante `VPAN_DIVIDER` in `station/config/pins.h`: 9,333, cioè
   100 kohm + 12 kohm sul PCB, ±1,8%. L'errore dell'ADC, 40 mV secondo il datasheet, vale 0,37 V sul pannello.
-  Servono 100 nF tra GPIO4 e GND: senza, il partitore ad alta
-  impedenza darebbe letture basse. Valore 0 = notte o pannello scollegato; fuori scala = campo omesso.
+  I 100 nF tra GPIO4 e GND (C25) sono necessari: senza, il partitore ad alta impedenza darebbe letture
+  basse. Valore 0 = notte o pannello scollegato; fuori scala = campo omesso.
+- Con la carica bloccata dalla temperatura (cella sotto circa 0 °C o sopra circa 60 °C, D-048 e D-051) `vp` legge circa
+  0,6 V in meno del pannello: Q5 conduce solo attraverso il suo diodo interno. Il firmware non corregge.
 
 ### Pioggia
 
