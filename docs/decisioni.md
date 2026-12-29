@@ -45,3 +45,5 @@ Formato: data | ID | decisione | motivo | chi l'ha presa.
 | 2026-12-29 | D-039 | Piazzole quadrate dei morsetti sul "-" lasciate così (N6), con avviso nella guida | Le scritte sono giuste; rigenerare i gerber richiederebbe una nuova verifica | orchestratore |
 | 2026-12-29 | D-040 | Fasi 1, 2 e 3 pubblicate con un solo tag, `v4.0.0-alpha.4`; `alpha.2` e `alpha.3` non vengono creati | Sviluppate in parallelo (D-013): i commit intermedi contengono firmware bocciato dalla verifica e la CI ne allegherebbe i binari | orchestratore |
 | 2026-12-29 | D-041 | `id` o taratura pioggia respinti in `config.ini` bloccano la trasmissione; gli altri valori errati usano il default e compaiono solo nel log | Dati attribuiti alla stazione sbagliata o pioggia falsata sono peggio del silenzio | firmware-engineer |
+| 2026-12-29 | D-042 | Il cavo RJ di J12 (dati INA3221) resta dentro il contenitore; dal fondo escono 5 cavi sensori e il pannello | L'INA3221 è un modulo interno | cad-engineer |
+| 2026-12-29 | D-043 | Contenitore dimensionato per una scheda fino a 113x128 mm | Limite del volume di stampa 220x220 | cad-engineer |

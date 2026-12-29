@@ -115,10 +115,9 @@ Con l'**ipotesi** k = 3,0 (rapporto vento / velocità periferica al centro coppa
 Per 3 coppe k sta tipicamente fra 2,5 e 3,5, cioè 0,55-0,77 m/s per Hz: il valore vero si conosce solo tarando il rotore stampato (confronto con un anemometro di riferimento). A 40 m/s: circa 60 Hz.
 Non è verificato che il reed dia un solo impulso per passaggio: controllarlo col multimetro/logger ruotando a mano; se ne dà due, ruotare o allontanare i magneti (spessore sotto il magnete).
 
-## Da misurare o provare prima di stampare tutto
-- Prova di stampa: sede 608 (22,15 mm), inserti, fori pilota. Regolare `cad/quote_cad.yaml`.
-- Misurare modulo AS5600 (dimensioni, posizione del chip), modulo BME280, sonda, diametro palo, reed.
-- Tutte le voci con terzo campo `true` in `cad/quote_cad.yaml` e i parametri `da_confermare` di `config/parametri.yaml`.
+## Da misurare prima di stampare
+
+Elenco unico in fondo al file.
 
 # Base stazione
 
@@ -128,7 +127,7 @@ Stato: **progettato / verificato-software** (`check.py`, sezione `[base]`). Nien
 
 | Pezzo | Qtà | Materiale | Appoggio sul piatto | Supporti | Riempimento | Note |
 |-------|-----|-----------|---------------------|----------|-------------|------|
-| `base_corpo` | 1 | ASA | schiena in basso | **sì**: apertura passacavi (ponte di 101 mm) e sotto il bordo del gocciolatoio | 30%, 5 perimetri | 207 x 188 mm, brim e camera chiusa |
+| `base_corpo` | 1 | ASA | schiena in basso | **sì**: apertura passacavi (ponte di 101 mm) e sotto il bordo del gocciolatoio | 30%, 5 perimetri | 207 x 213 mm: su un piatto 220 x 220 restano 3,5 mm per lato, quindi brim di 3 mm al massimo; camera chiusa |
 | `base_coperchio` | 1 | ASA | faccia esterna in basso | no | 100% sul bordo, 5 perimetri | |
 | `passacavi_posteriore`, `passacavi_anteriore` | 1+1 | ASA | di piatto | no | 100% | |
 | `fascetta_caricatore`, `fascetta_ina3221` | 1+1 | PETG | di piatto | no | 100% | |
@@ -148,7 +147,7 @@ Stato: **progettato / verificato-software** (`check.py`, sezione `[base]`). Nien
 | Vite M3x10 A2 | 6 | coperchio |
 | Autofilettante M2.5x6 / M2.5x8 | 2 / 4 | portabatteria / fascette |
 | M5x70 A2 + dado | 12 + 12 | 3 attacchi a palo della base |
-| Cordino in gomma d 2 mm | circa 75 cm | guarnizione (in alternativa anello in TPU) |
+| Cordino in gomma d 2 mm | circa 80 cm | guarnizione (in alternativa anello in TPU) |
 | Portabatteria 18650 singolo, cella protetta | 1 + 1 | |
 | Modulo caricatore CN3791, modulo INA3221 | 1 + 1 | |
 | Pigtail SMA a paratia + stilo 868 MHz | 1 + 1 | sul fondo |
@@ -161,28 +160,83 @@ Stato: **progettato / verificato-software** (`check.py`, sezione `[base]`). Nien
 3. **Rifilare i reofori sul lato saldature a 2,5 mm**, in particolare quelli di Q1: nel modello 3D sporgono 8 mm e toccherebbero la schiena.
 4. Scheda sulle colonnine (M3x6). Portabatteria, moduli nelle sponde, fascette.
 5. SMA sul fondo col dado all'interno; membrana sul camino dello sfiato.
-6. Cavi: passare le spine RJ già crimpate dall'apertura del fondo (piastra tolta), innestarle, poi il cavo del pannello e i fili dei moduli nei morsetti. Chiudere le due metà del passacavi attorno ai cavi (M3x8 da sotto), silicone nei fori. Fare un'ansa di gocciolamento sotto il contenitore.
+6. Cavi: passare le spine RJ già crimpate dei 5 sensori dall'apertura del fondo (piastra tolta), innestarle, innestare il cavo interno di J12, poi il cavo del pannello e i fili dei moduli nei morsetti. Chiudere le due metà del passacavi attorno ai cavi (M3x8 da sotto), silicone nei fori. Fare un'ansa di gocciolamento sotto il contenitore.
 7. Cordino nella gola (giunzione in basso o di lato, non in alto), coperchio, 6 M3x10 dal fronte a mano, in croce.
 8. Su palo: cavallotti (M5x70). Mensola e tetto sopra, orientati a sud: fra tetto e coperchio almeno 15 mm, senza toccarsi. Il contenitore può avere un orientamento diverso dal tetto.
 9. Pannello dall'alto nelle guide, cavo nell'asola, `fermo_pannello` avvitato da **sotto** il tetto.
 
-## Cablaggio (percorsi)
+## Cablaggio interno
 
-Tutti i cavi di potenza arrivano ai morsetti a vite sul bordo alto della scheda (D-036); salgono nella corsia fra moduli e scheda e si serrano con un cacciavite dal fronte. Da fuori entrano solo il cavo del pannello e i sensori.
+Tutti i fili di potenza arrivano ai morsetti a vite sul **bordo alto** della scheda; i collegamenti fra un pezzo e l'altro li fanno le piste. Da fuori entrano solo il cavo del pannello e quelli dei sensori. Schema completo, errori da evitare e sezione dei fili: `docs/cablaggio-alimentazione.md`.
 
-- Pannello: dal fondo (foro a sinistra delle prese) ai morsetti.
-- CN3791 (ingresso e uscita): dal modulo ai morsetti.
-- INA3221 (6 fili, CH1-CH3): dal modulo ai morsetti; il cavo RJ va in J12.
-- Portabatteria: corsia in basso, poi su fino ai morsetti.
+| Morsetto (da sinistra) | Rif. | Filo | Da dove viene |
+|------------------------|------|------|---------------|
+| 1 PANNELLO SOLARE, + / - | J19 | pannello + e - | dal fondo (foro a sinistra delle prese), su per la corsia sinistra |
+| 2 INA3221 CH3, IN+ / IN- | J20 | IN+3 e IN-3 | modulo INA3221 (in alto a sinistra) |
+| 3 CARICATORE INGRESSO, + / - | J21 | ingresso del caricatore | CN3791 (in basso a sinistra) |
+| 4 CARICATORE USCITA BAT, + / - | J22 | BAT+ e BAT- | CN3791 |
+| 5 INA3221 CH2, IN+ / IN- | J23 | IN+2 e IN-2 | modulo INA3221 |
+| 6 BATTERIA, + / - | J24 | batteria (oppure J10, mai insieme) | portabatteria a destra: corsia in basso, poi su a sinistra |
+| 7 INA3221 CH1, IN+ / IN- | J25 | IN+1 e IN-1 | modulo INA3221 |
+
+- J12 "INA3221" (presa RJ): cavo interno di dati e alimentazione, da J12 (sotto la scheda) al modulo INA3221 passando davanti alla corsia sinistra. Non esce dal contenitore: cavo RJ corto, spina da un lato e fili sul modulo dall'altro.
+- J10 (JST XH, fianco sinistro della scheda): alternativa a J24 per un portabatteria con spina.
+- Negativi dei morsetti "-": **mai** al GND della scheda (D-016).
+- Ogni fascio sale fra i moduli e la scheda, corre nei 22 mm sopra il bordo alto ed entra nel morsetto da sopra (+Y). Le viti si serrano dal fronte (0,5-0,6 Nm).
+- Senza INA3221: morsetti 2, 5, 7 vuoti e cappucci su JP7, JP6, JP5. Con il modulo montato i tre restano aperti.
+- Batteria per ultima, dopo il controllo della polarità col tester.
 - Antenna: modulo LoRa -> pigtail lungo il fianco sinistro -> SMA sul fondo, lontano dalla batteria.
 
-I negativi di pannello, caricatore e batteria vanno ai morsetti del negativo batteria, **mai** al GND della scheda (D-016). I nomi dei morsetti si trovano in `docs/cablaggio-alimentazione.md`.
-
-Per programmare: coperchio tolto, spina USB-C diritta (fino a 25 mm) da destra. SW1, JP1-JP4, J18 e J5 dal fronte. La cella si sfila dal fronte senza smontare la scheda.
+Per programmare: coperchio tolto, spina USB-C diritta (fino a 25 mm) da destra. SW1, JP1-JP7, J18 e J5 dal fronte. La cella si sfila dal fronte senza smontare la scheda.
 
 ## Limiti dichiarati
 - Antenna a circa 68 mm dall'asse di un palo metallico: la portata va provata; se serve, spostarla con un cavo più lungo.
 - Il tetto col pannello è a sbalzo: resistenza al vento non calcolata.
-- Ombra sul frontale col sole di fronte: 57% a 30 gradi di elevazione, 76% a 45, 100% a 60.
-- Posizione di moduli, portabatteria, morsetti, scatola del pannello e prese RJ: stimate (`quote_cad.yaml`, `meccanica.yaml`).
+- Ombra sul frontale col sole di fronte: 30 gradi 48%, 45 gradi 67%, 60 gradi 100%.
+- Posizione di moduli, portabatteria, fori dei morsetti, scatola del pannello e prese RJ: stimate (`quote_cad.yaml`, `meccanica.yaml`).
 
+# Quote da confermare
+
+## Bloccano la stampa: misurare prima, nell'ordine
+
+| # | Cosa misurare | Valore usato oggi | Pezzi coinvolti |
+|---|---------------|-------------------|-----------------|
+| 1 | Diametro del palo | 40 mm | braccio, cavallotto_palo (6), staffa_schermo, staffa_base, mensola_tetto |
+| 2 | Stampante e tolleranze: stampare prima un provino con sede 608 (22,15), inserti M3/M4, fori pilota, costole del coperchio | sede 608 +0,15; gioco 0,20; inserto M3 4,0 x 6 | tutti i pezzi con cuscinetti, inserti o incastri |
+| 3 | Pannello solare: larghezza, altezza, spessore, posizione della scatola del cavo | 170 x 170 x 3; asola 40 x 30 | tetto, fermo_pannello |
+| 4 | Modulo caricatore e modulo INA3221: ingombro | 45 x 25 x 15 e 40 x 25 x 15 | base_corpo, fascette |
+| 5 | Portabatteria e cella: ingombro, interasse dei fori, spessore sotto la cella | 22 x 78 x 21; fori a 40; cella 18,6 x 70 | base_corpo |
+| 6 | Cavi: diametro dei sensori e del pannello | 6 e 4 | passacavi (2), corpo sensore |
+| 7 | Prese e spine RJ: asse della spina e ingombro | asse 7 sopra la scheda; spina 12 x 8, fuori di 14 | passacavi, apertura sul fondo |
+| 8 | Connettore SMA a paratia | foro 6,5 | base_corpo |
+| 9 | Modulo AS5600: dimensioni, posizione del chip, spessore del PCB | 23 x 23 x 4; chip al centro | coperchio_as5600, telaio_modulo |
+| 10 | Barra M8, dima e magnete AS5600 | barra >= 7,95 con nastro; magnete 6 x 2,5 | dima_centraggio, portamagnete |
+| 11 | Reed e magneti dell'anemometro | reed 2,7 x 14 (parametri.yaml, senza datasheet); magneti 4 x 10 | corpo_sensore, fermareed, mozzo_rotore |
+| 12 | Modulo BME280: dimensioni e spessore PCB | 15 x 12 x 4 | schermo_base |
+| 13 | Sonda del terreno: dimensioni, altezza della zona con componenti, connettore | 98 x 23 x 6; 32 di elettronica | sonda_cappuccio, mezzi tappi |
+| 14 | Pressacavo PG7 | foro 11,8; esagono 19 | sonda_cappuccio |
+
+Anche le altezze in `hardware/meccanica.yaml` (`da_confermare`: prese, DevKit, modulo LoRa, morsetti) sono stimate: nel coperchio restano almeno 6 mm. Il reed GPS14A non ha datasheet.
+
+## Secondarie
+
+Non fermano la stampa: margini, ingombri di componenti comprati con spazio attorno, ipotesi di calcolo. Valori e fonti in `quote_cad.yaml` e `config/parametri.yaml`.
+
+- `cuscinetto`: anello_int_d, anello_est_s, gioco_radiale
+- `viteria`: m25_testa_h, m8_cieco_esagono_h, inserto_m3_l, inserto_m4_l, rondella_epdm_d, rondella_epdm_h
+- `magnete_as5600`: sede_gioco
+- `chip_as5600`: piedini_h
+- `magnete_reed`: sede_gioco_r, sede_gioco_l
+- `corpo`: centraggio_residuo, dado_gioco, foro_barra_gioco, distanziale_gioco, sede_braccio_gioco_h, portamagnete_gioco, spalla_d, standoff, distanziale_d
+- `mozzo`: tenone_gioco
+- `anemometro`: fattore_k, fattore_k_min, fattore_k_max
+- `braccio`: dado_collare_gioco
+- `schermo`: guida_libera, traversa_sotto, comp_margine_l, comp_margine_p
+- `sonda`: jst_l, jst_p, jst_h, comp_margine, comp_sopra_tappo, pg7_h, pg7_esagono_gioco, cavo_d
+- `telaio`: sovrapposizione
+- `densita`: asa
+- `base`: margine_sotto, morsetti_ingresso_w, cacciavite_d, cavo_potenza_d, cavo_antenna_d, gola_w, gola_p, modulo_rialzo, sma_dado_d, sma_dado_h, antenna_d, antenna_l, sfiato_foro, margine_z, margine_spina_w, usb_dentro, usb_spina_l, usb_spina_h, usb_spina_w
+- `tetto`: gioco
+- `parametri`: gateway, lora, pluviometro, anemometro
+
+Da tarare sul campo (non sono misure): `anemometro.fattore_k` e `mps_per_hz`, `pluviometro.mm_per_impulso`.

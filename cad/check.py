@@ -402,8 +402,7 @@ def controlla_base(assiemi):
 
     corpo, coperchio = s("corpo"), s("coperchio")
     # 2. margine sulle altezze stimate
-    stimati = [v for v in a.voci if v.nome.startswith(("presa_", "devkit", "usb_", "modulo_lora", "F1", "J10", "morsetti", "cavo_antenna", "cavo_car", "cavo_ina", "cavo_bat",
-                                                "cavo_pan"))]
+    stimati = [v for v in a.voci if v.nome.startswith(("presa_", "devkit", "usb_", "modulo_lora", "F1", "J10", "morsetti", "cavo_antenna", "cavo_J1", "cavo_J2"))]
     d, chi = min((v.solido.distance_to(coperchio), v.nome) for v in stimati)
     esito(d >= B.margine_z, f"altezze stimate: distanza minima dal coperchio={d:.1f} mm ({chi}), margine {B.margine_z}")
     for dw in (-B.margine_spina_w, B.margine_spina_w):
@@ -425,15 +424,24 @@ def controlla_base(assiemi):
     for h in M["fori_fissaggio"]:
         libero(f"cacciavite sulla vite {h['nome']} della scheda", cyl(Q.viteria.m3_testa_d / 2, Q.viteria.m3_testa_h + 0.1, 60, h["x"], h["y"]),
                [corpo, s("devkit_pcb"), s("devkit_antenna"), s("modulo_lora")] + [s(f"presa_{j['nome']}") for j in BS.JACK])
-    for (u0, v0, u1, v1), z in BS.MORSETTI:
-        libero("cacciavite dall'alto sui morsetti", box(u0, u1, (v0 + v1) / 2 - B.cacciavite_d / 2,
-               (v0 + v1) / 2 + B.cacciavite_d / 2, z[1] + 0.1, 70), [corpo] + interni + [s("devkit_pcb"), s("modulo_lora")])
+    cavi = [v.solido for v in a.voci if v.gruppo == "cavo"]
+    ostacoli_viti = [corpo] + interni + cavi + [s("devkit_pcb"), s("modulo_lora")]
+    for m in BS.MORSETTI:
+        v_vite = (m["ingombro"][1] + m["ingombro"][3]) / 2
+        punte = [cyl(B.cacciavite_d / 2, m["z"][1] + 0.1, 70, m[k], v_vite) for k in ("x_vite_1", "x_vite_2")]
+        libero(f"cacciavite dall'alto sulle viti di {m['nome']} ({m['funzione']})", punte[0].fuse(punte[1]), ostacoli_viti)
+    arrivati = [m["nome"] for m in BS.MORSETTI if any(x.startswith(f"cavo_{m['nome']}_") for x in (v.nome for v in a.voci))]
+    esito(len(arrivati) == len(BS.MORSETTI) == 7, f"cavo di potenza instradato fino a {len(arrivati)} morsetti su {len(BS.MORSETTI)}")
     curva = BS.V1 - BS.H_EFF
     esito(curva >= B.morsetti_curva, f"spazio per la curva dei cavi sopra i morsetti = {curva:.1f} mm")
     larg = corpo.bounding_box().size.X, max(corpo.bounding_box().size.Y, coperchio.bounding_box().size.Y)
     cresce = [params.VOLUME[i] - larg[i] for i in (0, 1)]
     esito(min(cresce) >= 0, f"scheda {BS.PCB_W}x{BS.PCB_H}: il contenitore entra nel piatto anche se la scheda cresce fino a "
           f"{BS.PCB_W + cresce[0]:.0f} mm in X o {BS.H_EFF + cresce[1]:.0f} mm in Y (morsetti compresi)")
+    fondo = BS.VE0 - 5
+    escono = [v.nome for v in a.voci if v.gruppo == "cavo" and v.solido.bounding_box().min.Y < fondo]
+    esito(len(escono) == len(BS.JACK_FUORI) + 1 and f"cavo_{BS.JACK_INTERNO['nome']}" not in escono,
+          f"dal fondo escono {len(escono)} cavi (5 sensori e pannello), il cavo dell'INA3221 resta dentro")
     cella = s("cella_18650")
     c = cella.bounding_box()
     estrazione = box(c.min.X, c.max.X, c.min.Y, c.max.Y, c.center().Z, 70)
@@ -443,7 +451,7 @@ def controlla_base(assiemi):
 
     # 4. tenuta: nessuna linea di vista verso l'interno con elevazione >= 0 (verticale = v)
     su = lambda dirs: np.array([(x, z, y) for x, y, z in dirs])
-    ostacoli = [v.solido for v in a.voci if v.nome.startswith(("corpo", "coperchio", "piastra", "guarnizione", "cavo_J"))]
+    ostacoli = [v.solido for v in a.voci if v.nome.startswith(("corpo", "coperchio", "piastra", "guarnizione", "cavo_"))]
     orig = np.array([(u, v, w) for u in (BS.U0 + 0.3, 20, 60, BS.U1 - 0.3) for v in (BS.V0 + 0.5, 0, 50, BS.V1 - 0.3)
                      for w in (-5.0, 12.0, Q.base.w_bordo - 0.3)])
     # punti dentro le borchie o i componenti non contano: si usano solo quelli nel vuoto

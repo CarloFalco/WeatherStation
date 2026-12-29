@@ -109,7 +109,11 @@ def _viste_base(r, v):
     r("base_corpo_vuoto", lambda v=v: _mondo(v, solo=("corpo", "guarnizione")), -70, 25, 1100)
     r("base_coperchio_interno", lambda v=v: _mondo(v, solo=("coperchio",)), 75, 15, 1100)
     r("base_sotto", lambda v=v: _mondo(v, senza=tetto + ("antenna",)), -75, -55, 1300)
-    r("base_passacavi", lambda v=v: _mondo(v, solo=("piastra", "cavo_J", "vite_M3x8_piastra")), -70, 35, 1100)
+    r("base_passacavi", lambda v=v: _mondo(v, solo=("piastra", "cavo_J11", "cavo_J13", "cavo_J14", "cavo_J15", "cavo_J16", "cavo_J19", "vite_M3x8_piastra")), -70, 35, 1100)
+    r("base_morsetti", lambda v=v: [(s, c) for s, c in ((x.solido & box(-40, 110, 80, 150, -12, 40), x.colore) for x in v
+                                                  if not x.nome.startswith(("coperchio", "vite_M3x10", "tetto", "mensola", "pannello", "palo",
+                                                                            "cavallotto", "fermo", "vite_M3x8", "staffa")))
+                                  if s is not None and s.solids()], -90, 55, 1600)
     r("base_tetto_sopra", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x8_fermo")), -60, 45, 1100)
     r("base_tetto_sotto", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x8_fermo")), -60, -35, 1100)
 

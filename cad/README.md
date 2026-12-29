@@ -4,7 +4,7 @@ Parti stampabili (build123d). Vedi `docs/spec/05-cad.md`. Istruzioni di stampa e
 
 ```
 .venv\Scripts\python.exe -m pip install -r cad\requirements.txt
-.venv\Scripts\python.exe cad\check.py              # controlli + STEP/STL/3MF + render (4-8 minuti; `CAD_JOBS=n` fissa i processi, default 2)
+.venv\Scripts\python.exe cad\check.py              # controlli + STEP/STL/3MF + render (circa 25 minuti con 2 processi; `CAD_JOBS=n` fissa i processi, default 2)
 .venv\Scripts\python.exe cad\check.py --no-render
 .venv\Scripts\python.exe cad\check.py --solo base   # un solo gruppo
 ```

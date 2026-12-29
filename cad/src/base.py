@@ -19,14 +19,9 @@ STEP_PCB = ROOT / "hardware" / "fab" / "weatherstation.step"
 ASA = Q.densita.asa
 
 PCB_W, PCB_H = MEC["scheda"]["larghezza_x"], MEC["scheda"]["altezza_y"]
-# morsetti a vite (D-036): da meccanica.yaml se presenti, altrimenti fascia riservata sopra il bordo alto
-_MORS = MEC.get("morsetti")
-if _MORS:
-    H_EFF = max(PCB_H, max(m["ingombro"][3] for m in _MORS))
-    MORSETTI = [(m["ingombro"], m["z"]) for m in _MORS]
-else:
-    H_EFF = PCB_H + B.morsetti_fascia
-    MORSETTI = [([B.morsetti_u[0], PCB_H, B.morsetti_u[1], H_EFF], [0, B.morsetti_z])]
+# morsetti a vite sul bordo alto (D-036), da meccanica.yaml
+MORSETTI = MEC["morsetti"]
+H_EFF = max(PCB_H, max(m["ingombro"][3] for m in MORSETTI))
 U0, U1 = -B.margine_sx, PCB_W + B.margine_dx
 V0, V1 = -B.margine_sotto, H_EFF + B.morsetti_curva
 S = B.parete
@@ -40,6 +35,9 @@ ASSE_PALO_W = W_DIETRO - BR.SELLA_X
 CORPO_COL = (215, 215, 205)
 
 JACK = MEC["prese_rj"]
+# il cavo della presa INA3221 resta dentro il contenitore: dal fondo escono solo i sensori
+JACK_INTERNO = next(j for j in JACK if j["funzione"] == "INA3221")
+JACK_FUORI = [j for j in JACK if j is not JACK_INTERNO]
 CAVI_U = [j["asse_x"] for j in JACK]
 ORECCHIE_V = [V0 + B.orecchie_dal_bordo, (V0 + V1) / 2, V1 - B.orecchie_dal_bordo]
 STAFFA_VITI_U = [-B.staffa_viti_fuori, PCB_W + B.staffa_viti_fuori]
@@ -240,7 +238,7 @@ def piastra(meta):
     z0, z1 = (w0, wm) if meta == 0 else (wm, w1)
     v0, v1 = VE0 - B.piastra_s, VE0
     s = box(PIASTRA_U[0], PIASTRA_U[1], v0, v1, z0, z1)
-    for u in CAVI_U:
+    for u in (j["asse_x"] for j in JACK_FUORI):
         s -= cyl_v((B.cavo_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, u, wm)
     s -= cyl_v((B.cavo_pannello_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, PANNELLO_U, wm)
     for u, w, i in _viti_piastra():
@@ -380,7 +378,7 @@ def _lora_uv():
 
 
 def voci_morsetti():
-    return [_ingombro(q, z, f"morsetti_{i}", (60, 150, 90)) for i, (q, z) in enumerate(MORSETTI)]
+    return [_ingombro(m["ingombro"], m["z"], f"morsetti_{i}", (60, 150, 90)) for i, m in enumerate(MORSETTI)]
 
 
 def voci_scheda():
@@ -445,31 +443,46 @@ def percorsi_cavi():
     """
     fine = VE0 - B.cavo_coda
     out = {}
-    for j in JACK:
+    for j in JACK_FUORI:
         u = j["asse_x"]
         out[f"cavo_{j['nome']}"] = (B.cavo_d - B.cavo_schiaccia, [(u, -B.plug_fuori, B.cavo_w), (u, fine, B.cavo_w)],
                                     [f"spina_{j['nome']}"])
     cu, basso, h = B.corsia_u, V0 + 6, H_EFF
-    mors = [f"morsetti_{i}" for i in range(len(MORSETTI))]
-    u0m, u1m = MORSETTI[0][0][0], MORSETTI[0][0][2]
-    poli = [u0m + (u1m - u0m) * k for k in (0.06, 0.3, 0.62, 0.86)]    # arrivo dei quattro fasci
     mod = {m[0]: m for m in _moduli()}
     v_car = (mod["caricatore"][3] + mod["caricatore"][4]) / 2
     v_ina = (mod["ina3221"][3] + mod["ina3221"][4]) / 2
-    wc = _batteria_w()[1]
-    out["cavo_pannello"] = (B.cavo_pannello_d - B.cavo_schiaccia,
-                            [(PANNELLO_U, fine, B.cavo_w), (PANNELLO_U, V0 + 5, B.cavo_w), (cu, V0 + 10, 19),
-                             (cu, h + 4, 19), (poli[0], h + 4, 8), (poli[0], h, 8)], mors)
-    out["cavo_caricatore"] = (B.cavo_potenza_d, [(mod["caricatore"][2], v_car, 2), (cu, v_car, 2), (cu, h + 7, 2),
-                                                 (poli[1], h + 7, 8), (poli[1], h, 8)],
-                              mors + ["modulo_caricatore"])
-    out["cavo_ina3221"] = (B.cavo_ina_d, [(mod["ina3221"][2], v_ina, 6), (cu, v_ina, 10), (cu, h + 11, 10),
-                                          (poli[2], h + 11, 8), (poli[2], h, 8)], mors + ["modulo_ina3221"])
-    ub = BATTERIA_U0 + B.porta_dim[0] / 2
-    vb = B.batteria_v0 + 2
-    out["cavo_batteria"] = (B.cavo_potenza_d, [(ub, vb, wc), (ub, basso, -3), (cu, basso, -3), (cu, basso + 6, 15),
-                                               (cu, h + 15, 15), (poli[3], h + 15, 8), (poli[3], h, 8)],
-                            mors + ["portabatteria", "cella_18650"])
+    ub, wc = BATTERIA_U0 + B.porta_dim[0] / 2, _batteria_w()[1]
+    w_in = B.morsetti_ingresso_w
+
+    def al_morsetto(n, partenza, livello, w):
+        """Coppia di fili che sale nella corsia, corre oltre il bordo alto ed entra nel morsetto n da +v."""
+        m = MORSETTI[n]
+        u, faccia = (m["x_vite_1"] + m["x_vite_2"]) / 2, m["ingombro"][3]
+        v = h + B.corsa_alta + livello
+        return partenza + [(cu, v, w), (u, v, w), (u, faccia + 4, w_in), (u, faccia, w_in)]
+
+    # nome del morsetto (meccanica.yaml) -> (parte di partenza, punti fino alla corsia, livello, w)
+    fili = {
+        "J19": ("pannello", [(PANNELLO_U, fine, B.cavo_w), (PANNELLO_U, V0 + 5, B.cavo_w), (cu, V0 + 10, 19)], 0, 19),
+        "J20": ("ina3221", [(mod["ina3221"][2], v_ina - 10, 2), (cu, v_ina - 10, 2)], 1.5, 2),
+        "J21": ("caricatore", [(mod["caricatore"][2], v_car - 8, 2), (cu, v_car - 8, 6)], 3, 6),
+        "J22": ("caricatore", [(mod["caricatore"][2], v_car + 8, 2), (cu, v_car + 8, 10)], 4.5, 10),
+        "J23": ("ina3221", [(mod["ina3221"][2], v_ina, 6), (cu, v_ina, 14)], 6, 14),
+        "J24": ("batteria", [(ub, B.batteria_v0 + 2, wc), (ub, basso, -3), (cu, basso, -3), (cu, basso + 6, 15)], 7.5, 17),
+        "J25": ("ina3221", [(mod["ina3221"][2], v_ina + 10, 6), (cu, v_ina + 10, 21)], 9, 18),
+    }
+    for n, m in enumerate(MORSETTI):
+        da, partenza, livello, w = fili[m["nome"]]
+        arriva = [f"morsetti_{n}"]
+        arriva += {"ina3221": ["modulo_ina3221"], "caricatore": ["modulo_caricatore"],
+                   "batteria": ["portabatteria", "cella_18650"], "pannello": []}[da]
+        out[f"cavo_{m['nome']}_{da}"] = (B.cavo_potenza_d - (B.cavo_schiaccia if da == "pannello" else 0),
+                                         al_morsetto(n, partenza, livello, w), arriva)
+    j = JACK_INTERNO
+    u, w = j["asse_x"], B.cavo_interno_w
+    out[f"cavo_{j['nome']}"] = (B.cavo_d, [(u, -B.plug_fuori, B.cavo_w), (u, -28, B.cavo_w), (u, -34, w), (cu, -34, w),
+                                         (cu, v_ina - 16, w), (mod["ina3221"][2], v_ina - 16, 6)],
+                                [f"spina_{j['nome']}", "modulo_ina3221"])
     lu, lv = _lora_uv()
     su, sw = SMA_UW
     out["cavo_antenna"] = (B.cavo_antenna_d, [(lu, lv + 14, 16), (-4, lv + 22, 20), (-20, lv + 18, 20), (su, lv, 21),
@@ -593,6 +606,6 @@ def costruisci():
     pezzi[-1].qta = 3            # 2 per la base, 1 per il tetto (registro.py somma quelli dei sensori)
     info = {"esterno_mm": [round(UE1 - UE0 + 2 * B.orecchia_l, 1), round(VE1 - VE0 + SK, 1), round(W_FRONTE - W_DIETRO, 1)],
             "cordino_mm": round(2 * (U1 - U0 + V1 - V0 + 2 * S)),
-            "scheda_mm": [PCB_W, PCB_H], "morsetti": "da meccanica.yaml" if _MORS else "fascia riservata"}
+            "scheda_mm": [PCB_W, PCB_H], "morsetti": len(MORSETTI)}
     contatti = {frozenset((c, e)) for c, (_, _, ee) in percorsi_cavi().items() for e in ee}
     return pezzi, Assieme("base", voci, contatti=contatti), info
