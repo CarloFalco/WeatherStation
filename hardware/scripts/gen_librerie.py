@@ -13,9 +13,6 @@ PRETTY = HW / "lib/WeatherStation.pretty"
 # Ordine dei pin: schema DevKitC-1 v1.4 e v1.2, foglio 2, riquadro "Pin Header"
 J1 = ["3V3", "RST", "IO4", "IO5", "IO6", "IO7", "IO0", "IO1", "IO8", "IO10", "IO11", "IO2", "IO3", "5V", "GND", "NC"]
 J3 = ["GND", "IO16_TX", "IO17_RX", "IO15", "IO23", "IO22", "IO21", "IO20", "IO19", "IO18", "IO9", "GND", "IO13", "IO12", "GND", "NC"]
-LORA = [("GND", "power_in"), ("DIO0", "output"), ("RESET", "input"), ("NSS", "input"),
-        ("SCK", "input"), ("MISO", "tri_state"), ("MOSI", "input"), ("3V3", "power_in")]
-
 
 def eff(size=1.27, hide=False, just=None):
     e = ["effects", ["font", ["size", size, size]]]
@@ -97,7 +94,13 @@ def gen_semiconduttori():
     cn = symbol("CN3791", "U", "WeatherStation:SSOP-10_3.9x4.9mm_P1.00mm_HandSolder", dz + "cn3791_en_datasheet.pdf", "Caricatore Li-ion 1S buck con inseguimento del punto di lavoro, SSOP-10",
                 (-12.7, 13.97, 12.7, -16.51), [pin(t, n, k, -17.78, y, 0, 5.08) for n, k, y, t in left] + [pin(t, n, k, 17.78, y, 180, 5.08) for n, k, y, t in right]
                 + [pin("power_in", "GND", "2", 0, -21.59, 90, 5.08)])
-    return [bav, bat, zen, cn]
+    lm = symbol("LM2903B", "U", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", dz + "lm393_lm2903_ti_datasheet.pdf", "Doppio comparatore a collettore aperto, SOIC-8, -40..125 C",
+                (-10.16, 12.7, 10.16, -10.16),
+                [pin(t, n, k, -15.24, y, 0, 5.08) for n, k, y, t in (("VCC", "8", 10.16, "power_in"), ("1IN+", "3", 5.08, "input"), ("1IN-", "2", 2.54, "input"),
+                                                                     ("2IN+", "5", -2.54, "input"), ("2IN-", "6", -5.08, "input"))]
+                + [pin("open_collector", "1OUT", "1", 15.24, 5.08, 180, 5.08), pin("open_collector", "2OUT", "7", 15.24, -2.54, 180, 5.08),
+                   pin("power_in", "GND", "4", 0, -15.24, 90, 5.08)])
+    return [bav, bat, zen, cn, lm]
 
 
 def power_symbol(name):
@@ -122,16 +125,12 @@ def gen_symbols():
                  "docs/riferimenti/esp32-c6-devkitc-1_schematic_v1.4.pdf",
                  "Scheda Espressif ESP32-C6-DevKitC-1 su due strip femmina 1x16",
                  (-17.78, 21.59, 17.78, -21.59), pins)
-    yl = [8.89 - 2.54 * i for i in range(8)]
-    lora = symbol("LoRa_SX1276_8pin", "J", "WeatherStation:LoRa_SX1276_Header_1x08", "docs/riferimenti/sx1276_datasheet.pdf",
-                  "Modulo breakout SX1276 868 MHz, header 8 pin (ordine scheda v1.0)", (-7.62, 11.43, 7.62, -11.43),
-                  [pin(t, n, str(i + 1), -12.7, yl[i], 0, 5.08) for i, (n, t) in enumerate(LORA)])
     yr = [6.35 - 2.54 * i for i in range(6)]
     rj = symbol("RJ_6P6C", "J", "WeatherStation:RJ_6P6C_v1.0", "hardware/datasheet/rj25_wayconn_mjea-660x1_drawing.pdf",
                 "Presa RJ 6 posizioni 6 contatti (RJ11/12/25), stessa foratura della scheda v1.0", (-5.08, 8.89, 5.08, -8.89),
                 [pin("passive", f"P{i+1}", str(i + 1), -10.16, yr[i], 0, 5.08) for i in range(6)])
     lib = ["kicad_symbol_lib", ["version", "20241209"], ["generator", Q("gen_librerie")], ["generator_version", Q("9.0")],
-           dev, lora, rj, *gen_semiconduttori(), *[power_symbol(n) for n in ("3V3", "3V3_SW", "VBAT")]]
+           dev, rj, *gen_semiconduttori(), *[power_symbol(n) for n in ("3V3", "3V3_SW", "VBAT")]]
     LIB.write_text(dump(lib) + "\n", encoding="utf8", newline="\n")
 
 
@@ -207,27 +206,31 @@ def model(path, xyz=(0, 0, 0), rot=(0, 0, 0)):
     return ["model", Q("${KICAD10_3DMODEL_DIR}/" + path), ["offset", ["xyz", *map(float, xyz)]], ["scale", ["xyz", 1, 1, 1]], ["rotate", ["xyz", *rot]]]
 
 
-def gen_lora():
-    # Fila A: header 1x08 passo 2,54 (spec 01). Fila B: JST XH B8B-XH-A passo 2,50, come misurato sul PDF della v1.0.
-    # Stesso numero di pin = stessa rete: se ne monta una sola. Quote del corpo XH: footprint KiCad JST_XH_B8B-XH-A.
-    # VERSO: come sulla v1.0 (vettori di WeatherStationV2_PCB.pdf: pin 1 = GND in alto a y 60,21, pin 8 = 3V3 in basso a y 77,71,
-    # tacche a sinistra a 2,40 mm dai pin, lato chiuso a 3,40 mm). E' l'opposto della numerazione JST: tacche in alto = pin 1 a DESTRA.
-    # Le tacche guardano quindi la fila A. Girare il connettore scambia GND e 3V3 sul cavo v1.0.
-    XB = 5.4
-    b = [fprop("Reference", "REF**", -4.2, 8.89, "F.SilkS"), fprop("Value", "LoRa_SX1276_Header_1x08", 0, 24, "F.Fab"),
-         fprop("Datasheet", "", 0, 0, "F.Fab", True), fprop("Description", "", 0, 0, "F.Fab", True), ["attr", "through_hole"],
-         box(-1.33, -1.33, 1.33, 19.11, "F.SilkS", 0.12), box(-1.27, -1.27, 1.27, 19.05, "F.Fab", 0.1),
-         box(XB - 2.46, -2.56, XB + 3.51, 20.06, "F.SilkS", 0.12), box(XB - 2.35, -2.45, XB + 3.4, 19.95, "F.Fab", 0.1),
-         *[box(XB - 2.45, y0, XB - 1.7, y1, layer, 0.12) for layer in ("F.SilkS", "F.Fab") for y0, y1 in ((-2.55, -0.75), (0.75, 16.75), (18.25, 20.05))],
-         text("LATO TACCHE XH", 2.1, 8.75, "F.SilkS", 1.0, 90),
-         box(-1.8, -2.95, XB + 3.9, 20.45, "F.CrtYd", 0.05), text("${REFERENCE}", 0, 8.89, "F.Fab", 1.0, 90),
-         text("2,54", 0, -2.4, "F.SilkS"), text("XH 2,50", XB + 0.5, -3.6, "F.SilkS")]
-    for i, (n, _) in enumerate(LORA):
-        b += [pad(str(i + 1), 0, i * 2.54, 1.7, 1.0, i == 0), pad(str(i + 1), XB, i * 2.5, 1.7, 1.0, i == 0),
-              text(n, XB + 6.1, i * 2.5, "F.SilkS")]
-    b.append(model("Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x08_P2.54mm_Vertical.step"))
-    footprint("LoRa_SX1276_Header_1x08", "Modulo LoRa 8 pin: strip 1x08 passo 2,54 oppure JST XH passo 2,50; DA CONFERMARE ingombro e ordine",
-              "LoRa SX1276 header", b)
+def gen_rfm95():
+    """HOPERF_RFM9XW_SMD della libreria KiCad con piazzole allungate di 1 mm verso l'esterno (da 6,05 a 10,0 mm dal centro): posto per lo stagnatore.
+    Quote confrontate con RFM95W datasheet fig. 57: modulo 16 x 16, passo 2, primo pin a 1 mm dal bordo, mezzi fori R 0,4."""
+    fp = parse((SHARE / "footprints/RF_Module.pretty/HOPERF_RFM9XW_SMD.kicad_mod").read_text(encoding="utf8"))
+    name = "HOPERF_RFM9XW_SMD_HandSolder"
+    allarga(fp, name, 0.5, 1.0, 1.0)
+    (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
+
+
+def allarga(fp, name, shift, extra, cy):
+    """Rinomina il footprint e allunga le piazzole laterali verso l'esterno; allarga l'ingombro (courtyard) di cy."""
+    fp[1] = Q(name)
+    for p in getall(fp, "property"):
+        if p[1] == "Value":
+            p[2] = Q(name)
+    for p in getall(fp, "pad"):
+        at, size = get(p, "at"), get(p, "size")
+        x = float(at[1])
+        at[1], size[1] = str(round(x + (shift if x > 0 else -shift), 3)), str(round(float(size[1]) + extra, 3))
+    for k in ("fp_line", "fp_rect", "fp_poly"):
+        for g in getall(fp, k):
+            if get(g, "layer")[1] == "F.CrtYd":
+                for q in [c for c in g if isinstance(c, list) and c[0] in ("start", "end")] + getall(get(g, "pts") or [], "xy"):
+                    if abs(float(q[1])) > 3:
+                        q[1] = str(round(float(q[1]) + (cy if float(q[1]) > 0 else -cy), 3))
 
 
 def gen_rj():
@@ -286,24 +289,11 @@ def gen_ssop10():
     """SSOP-10 passo 1,00 della libreria KiCad con piazzole allungate di 0,8 mm verso l'esterno: posto per la punta dello stagnatore."""
     fp = parse((SHARE / "footprints/Package_SO.pretty/SSOP-10_3.9x4.9mm_P1.00mm.kicad_mod").read_text(encoding="utf8"))
     name = "SSOP-10_3.9x4.9mm_P1.00mm_HandSolder"
-    fp[1] = Q(name)
-    for p in getall(fp, "property"):
-        if p[1] == "Value":
-            p[2] = Q(name)
-    for p in getall(fp, "pad"):
-        at, size = get(p, "at"), get(p, "size")
-        x = float(at[1])
-        at[1], size[1] = str(round(x + (0.4 if x > 0 else -0.4), 3)), str(round(float(size[1]) + 0.8, 3))
-    for k in ("fp_line", "fp_rect", "fp_poly"):      # ingombro (courtyard) allargato della stessa misura
-        for g in getall(fp, k):
-            if get(g, "layer")[1] == "F.CrtYd":
-                for q in [c for c in g if isinstance(c, list) and c[0] in ("start", "end")] + getall(get(g, "pts") or [], "xy"):
-                    if abs(float(q[1])) > 3:
-                        q[1] = str(round(float(q[1]) + (0.8 if float(q[1]) > 0 else -0.8), 3))
+    allarga(fp, name, 0.4, 0.8, 0.8)
     (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
 
 
 if __name__ == "__main__":
     PRETTY.mkdir(parents=True, exist_ok=True)
-    gen_symbols(); gen_devkit(); gen_lora(); gen_rj(); gen_tp(); gen_morsetto(2); gen_morsetto(4); gen_ssop10()
+    gen_symbols(); gen_devkit(); gen_rfm95(); gen_rj(); gen_tp(); gen_morsetto(2); gen_morsetto(4); gen_ssop10()
     print("librerie locali generate in", HW / "lib")

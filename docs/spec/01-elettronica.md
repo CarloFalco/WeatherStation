@@ -39,7 +39,7 @@ POW -> [INA CH1] -> fusibile ripristinabile -> LDO MCP1700-3302E -> 3V3
 - Un jumper per canale (POW-CHx) scavalca lo shunt se il modulo non è montato (D-021).
 - Caricatore: CN3791 (buck, inseguimento del punto di lavoro, ingresso fino a 28 V). Il TP4056 è escluso: massimo assoluto 8 V, contro 7,5-8,6 V stimati a vuoto del pannello. Corrente di carica e tensione di lavoro si impostano con resistori.
 - La batteria invertita non deve causare corti né guasti pericolosi, NEMMENO col pannello collegato e in piena luce.
-- Protezione della cella (scarica, sovraccarica, corto) sul PCB, con chip saldabili a mano e jumper di esclusione per le celle già protette. Resta obbligatorio il fusibile da 3 A vicino alla cella (D-038).
+- Protezione della cella (scarica, sovraccarica, corto) sul PCB, con chip saldabili a mano e jumper di esclusione per le celle già protette. Resta obbligatorio il fusibile da 2 A vicino alla cella (D-038, D-050).
 - Blocco della carica con cella sotto 0 °C: NTC sulla cella e comparatore alimentati dal pannello, senza firmware né consumo dalla batteria; NTC scollegata = carica bloccata; jumper di esclusione (D-048).
 - NESSUN 5 V sulla scheda (confermato dall'utente): il modulo TPS63020 non serve più.
 - VPAN_ADC: partitore 100k/12k (rapporto 9,333) dal positivo del pannello a GPIO4; nessun assorbimento dalla batteria, ingresso protetto fino a 28 V sul pannello.

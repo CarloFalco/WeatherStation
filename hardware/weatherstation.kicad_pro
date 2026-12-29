@@ -112,6 +112,10 @@
       },
       {
         "netclass": "Potenza",
+        "pattern": "/VPS"
+      },
+      {
+        "netclass": "Potenza",
         "pattern": "/VPV"
       },
       {

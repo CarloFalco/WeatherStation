@@ -53,3 +53,5 @@ Formato: data | ID | decisione | motivo | chi l'ha presa.
 | 2026-12-29 | D-047 | Batteria solo sul connettore JST XH J10; tolto il morsetto J24 (modifica D-036) | Il pannello avvitato per errore sul morsetto batteria rovinerebbe la scheda o sovraccaricherebbe la cella | utente |
 | 2026-12-29 | D-048 | Blocco autonomo della carica sotto 0 °C sul PCB, con jumper di esclusione | La carica al gelo danneggia la cella; il CN3791 non misura la temperatura | utente |
 | 2026-12-29 | D-049 | Modulo RFM95W saldato direttamente sul PCB della stazione al posto dell'header J17; uscita antenna su U.FL o SMA a scelta | Richiesta dell'utente (modulo); due connettori perché il tipo di cavetto non è ancora scelto | utente (modulo), orchestratore (antenna) |
+| 2026-12-29 | D-050 | Fusibile della batteria da 2 A invece di 3 A (modifica D-038) | 3 A è anche il limite del connettore JST XH; la corrente massima prevista è 0,88 A | pcb-engineer, orchestratore |
+| 2026-12-29 | D-051 | Il blocco termico ferma la carica anche sopra circa 60 °C, con la seconda metà dello stesso comparatore | Nessun componente integrato in più; il caldo in scatola al sole è un caso reale | pcb-engineer |
