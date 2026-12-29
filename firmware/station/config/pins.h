@@ -26,9 +26,9 @@ constexpr int LORA_RST = 22;   ///< SX1276 reset.
 constexpr int LORA_DIO0 = 23;  ///< SX1276 DIO0 (TxDone/RxDone).
 
 /**
- * Panel voltage / voltage on VPAN_ADC. PROVISIONAL, da_confermare: 1 Mohm + 100 kohm is only an
- * assumption (28.6 V -> 2.6 V), the final divider comes from the PCB. This is the only place to change.
+ * Panel voltage / voltage on VPAN_ADC: 100 kohm + 12 kohm on the PCB, +-1.8% (28 V -> 3.0 V).
+ * This is the only place to change.
  */
-constexpr float VPAN_DIVIDER = 11.0f;
+constexpr float VPAN_DIVIDER = 112.0f / 12.0f;
 
 }  // namespace pins

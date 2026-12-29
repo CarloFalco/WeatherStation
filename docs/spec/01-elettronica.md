@@ -30,17 +30,19 @@ La distanza tra le due file va presa dal disegno meccanico/DXF ufficiale Espress
 Tutto sul PCB, tranne batteria, pannello e modulo INA3221 (D-044). Il nodo **POW** è il positivo comune:
 ```
 pannello -> morsetto -> caricatore CN3791 (sul PCB) -> [INA CH3] -> POW
-batteria <-> morsetto o J10 <-> [INA CH2] <-> POW
+batteria <-> J10 (JST XH polarizzato) <-> [INA CH2] <-> POW
 POW -> [INA CH1] -> fusibile ripristinabile -> LDO MCP1700-3302E -> 3V3
 ```
-- Morsetti a vite: PANNELLO (+, -), BATTERIA (+, -), INA3221 (POW, CH1, CH2, CH3). Il modulo resta esterno: fili volanti dai suoi pin POW/CH1/CH2/CH3 al morsetto, VS/SDA/SCL/GND dal cavo RJ (J12).
+- Batteria SOLO su J10: niente morsetto a vite, il pannello avvitato lì per errore non sarebbe protetto (D-047).
+- Morsetti a vite: PANNELLO (+, -), INA3221 (POW, CH1, CH2, CH3). Il modulo resta esterno: fili volanti dai suoi pin POW/CH1/CH2/CH3 al morsetto, VS/SDA/SCL/GND dal cavo RJ (J12).
 - Il modulo dell'utente è il CJMCU-3221 viola (`docs/INA3221/`): i tre IN+ sono uniti su POW e ogni canale esce su CHx (IN-). Si usa SENZA modifiche. Da confermare col tester: continuità POW-CHx circa 0,1 ohm su tutti i canali. I pin "GND" accanto ai canali non si collegano.
 - Un jumper per canale (POW-CHx) scavalca lo shunt se il modulo non è montato (D-021).
 - Caricatore: CN3791 (buck, inseguimento del punto di lavoro, ingresso fino a 28 V). Il TP4056 è escluso: massimo assoluto 8 V, contro 7,5-8,6 V stimati a vuoto del pannello. Corrente di carica e tensione di lavoro si impostano con resistori.
 - La batteria invertita non deve causare corti né guasti pericolosi, NEMMENO col pannello collegato e in piena luce.
 - Protezione della cella (scarica, sovraccarica, corto) sul PCB, con chip saldabili a mano e jumper di esclusione per le celle già protette. Resta obbligatorio il fusibile da 3 A vicino alla cella (D-038).
+- Blocco della carica con cella sotto 0 °C: NTC sulla cella e comparatore alimentati dal pannello, senza firmware né consumo dalla batteria; NTC scollegata = carica bloccata; jumper di esclusione (D-048).
 - NESSUN 5 V sulla scheda (confermato dall'utente): il modulo TPS63020 non serve più.
-- VPAN_ADC: partitore dal positivo del pannello a GPIO4; nessun assorbimento dalla batteria, ingresso protetto fino a 28 V sul pannello.
+- VPAN_ADC: partitore 100k/12k (rapporto 9,333) dal positivo del pannello a GPIO4; nessun assorbimento dalla batteria, ingresso protetto fino a 28 V sul pannello.
 - La scheda va alimentata sul lato MODULO, escludendo LDO, bridge USB e LED di bordo. La DevKit ha il jumper J5 che separa il modulo dalle periferiche: verificare sullo schema (versione indicata in serigrafia) da che lato di J5 si trova il pin 3V3 di J1. Se è sul lato periferiche, prevedere sul PCB un pad VMOD da collegare al lato modulo di J5.
 - Prevedere il jumper JP_PWR (sulla scheda: **JP1**) che scollega l'LDO del PCB: si apre quando si programma via USB (e si rimette J5).
 - Condensatori: quelli richiesti dal datasheet dell'LDO + 100-220 uF a bassa perdita vicino al modulo LoRa + 100 nF per ogni alimentazione.

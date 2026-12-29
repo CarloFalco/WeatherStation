@@ -193,9 +193,9 @@ Sul modulo CJMCU-3221 i tre IN+ sono uniti su POW: una corrente che esce da POW 
 - Se funziona tutto, `ipan` = `ibat` + `iload`, a meno degli errori di misura: utile al collaudo.
 - Con il jumper POW-CHx inserito e il modulo montato la corrente di quel canale risulta circa 0. Lo stesso
   se manca un filo CHx: il firmware non può distinguerlo da una corrente nulla.
-- `vp`: il rapporto del partitore è la costante `VPAN_DIVIDER` in `station/config/pins.h`, **provvisoria**
-  (11, cioè 1 Mohm + 100 kohm) finché il PCB non è definitivo. L'errore dell'ADC, 40 mV secondo il datasheet, vale
-  0,44 V sul pannello con questo rapporto. Servono 100 nF tra GPIO4 e GND: senza, il partitore ad alta
+- `vp`: il rapporto del partitore è la costante `VPAN_DIVIDER` in `station/config/pins.h`: 9,333, cioè
+  100 kohm + 12 kohm sul PCB, ±1,8%. L'errore dell'ADC, 40 mV secondo il datasheet, vale 0,37 V sul pannello.
+  Servono 100 nF tra GPIO4 e GND: senza, il partitore ad alta
   impedenza darebbe letture basse. Valore 0 = notte o pannello scollegato; fuori scala = campo omesso.
 
 ### Pioggia
