@@ -12,7 +12,8 @@ from pathlib import Path
 import pcbnew
 from kicad_env import HW, PROJ, SHARE
 
-W, H = 100.0, 100.0
+DY = 21.0                                           # fascia dei morsetti sul bordo alto; il resto della scheda sta DY piu' in basso
+W, H = 100.0, 100.0 + DY
 OX, OY = 100.0, 50.0                                # posizione della scheda sul foglio
 PCB = HW / f"{PROJ}.kicad_pcb"
 mm, tomm = pcbnew.FromMM, pcbnew.ToMM
@@ -20,14 +21,14 @@ V = lambda x, y: pcbnew.VECTOR2I(mm(OX + x), mm(OY + y))
 F, B = pcbnew.F_Cu, pcbnew.B_Cu
 
 RJC = [11.25 + 15.5 * i for i in range(6)]          # assi delle prese RJ
-RJY = 89.16                                         # pad 1: faccia della presa a filo del bordo inferiore
-RADIO = (8.5, 0.5, 39.5, 31.0)                      # zona del modulo LoRa, senza rame (30 x 30: copre le due orientazioni)
-ANT = (40.8, 11.4, 48.0, 32.0)                      # antenna della DevKit con 1 mm di margine
+RJY = 89.16 + DY                                         # pad 1: faccia della presa a filo del bordo inferiore
+RADIO = (8.5, DY + 1.0, 38.5, DY + 31.0)                      # zona del modulo LoRa, senza rame (30 x 30: copre le due orientazioni)
+ANT = (41.6, DY + 11.4, 48.0, DY + 32.0)                      # antenna della DevKit con 0,25 mm di margine sul lato del passaggio piste
 RA, RB, RC = 74.6, 59.4, 45.2                       # file di componenti verticali
 
 PLACE = {
     # DevKit coricata: USB a filo del bordo destro, antenna verso il centro, fila J1 verso i componenti
-    "U1": (49.775, 33.13, 90), "J17": (34.0, 33.0, 270), "C4": (6.5, 35.0, 270), "C6": (6.0, 44.0, 0),
+    "U1": (49.775, 33.13, 90), "J17": (34.0, 33.0, 270), "C4": (5.0, 36.0, 270), "C6": (6.0, 44.0, 0),
     "H1": (4, 4, 0), "H2": (96, 4, 0), "H3": (4, 80.5, 0), "H4": (96, 80.5, 0),
     # alimentazione
     "J10": (5.0, 56.0, 90), "F1": (12.5, 50.5, 0), "R1": (11.5, 56.5, 0), "Q1": (12.5, 64.5, 0), "C1": (25.0, 50.0, 270),
@@ -49,6 +50,16 @@ PLACE = {
     "D8": (34.0, RA, 270), "C15": (40.0, RA, 270), "D9": (46.0, RA, 270), "D10": (50.0, RA, 270), "C16": (54.5, RA, 270),
     "JP2": (59.5, RA, 0), "D1": (68.8, RA, 270), "D2": (72.4, RA, 270), "JP3": (78.5, RA, 0), "D3": (87.6, RA, 270), "D4": (91.2, RA, 270),
 }
+PLACE = {k: (x, y + DY, a) for k, (x, y, a) in PLACE.items()}
+# Morsetti di potenza sul bordo alto, da sinistra a destra nell'ordine della catena; imbocco dei cavi verso l'alto.
+# L'origine del footprint e' il polo 2, a destra; il polo 1 (+ oppure IN+) sta 5,08 mm piu' a sinistra.
+MX0, MY, MP = 10.94, 4.9, 12.0
+MORSETTI = ("J19", "J20", "J21", "J22", "J23", "J24", "J25")
+for _i, _r in enumerate(MORSETTI):
+    PLACE[_r] = (MX0 + MP * _i + 5.08, MY, 180)
+for _r, _m in (("JP7", 1), ("JP6", 4), ("JP5", 6)):
+    PLACE[_r] = (MX0 + MP * _m + 1.27, 17.6, 90)
+PLACE["H1"], PLACE["H2"] = (4.0, 4.0, 0), (96.0, 4.0, 0)
 for _i, _r in enumerate(("J11", "J12", "J13", "J14", "J15", "J16")):
     PLACE[_r] = (RJC[_i] + 2.55, RJY, 0)
 
@@ -56,7 +67,7 @@ for _i, _r in enumerate(("J11", "J12", "J13", "J14", "J15", "J16")):
 SILK = [
     ("WeatherStation v2.0", 52, 4.2, 2.5, 0, "l"), ("2026-12  progettata, non validata", 52, 7.2, 1.0, 0, "l"),
     ("LoRa SX1276 868 MHz", 24, 25.0, 1.0, 0, "c"),
-    ("VBAT da INA CH1", 1.2, 48.7, 1.0, 0, "l"), ("+", 9.6, 56.0, 1.5, 0, "c"), ("-", 9.6, 53.5, 1.5, 0, "c"),
+    ("BATTERIA (JST)", 3.2, 48.2, 1.0, 0, "l"), ("BATTERIA: J10 oppure", 1.4, 69.9, 1.0, 0, "l"), ("J24, mai due insieme", 1.4, 71.4, 1.0, 0, "l"), ("+", 9.6, 56.0, 1.5, 0, "c"), ("-", 9.6, 53.5, 1.5, 0, "c"),
     ("JP1 ALIMENTAZIONE", 22.5, 65.2, 1.0, 0, "l"), ("chiuso: da PCB, J5 TOLTO", 22.5, 66.8, 1.0, 0, "l"),
     ("aperto: da USB, J5 montato", 22.5, 68.4, 1.0, 0, "l"), ("MAI chiuso + J5 + USB", 22.5, 70.0, 1.0, 0, "l"),
     ("VBAT", 34.5, 47.7, 1.0, 0, "c"), ("3V3", 43.0, 57.7, 1.0, 0, "c"), ("3V3_SW", 97.2, 59.6, 1.0, 90, "c"), ("GND", 5.0, 64.8, 1.0, 0, "c"),
@@ -69,9 +80,21 @@ SILK = [
     ("JP2 GND PIOGGIA", 60.5, 72.0, 1.0, 0, "c"), ("RJ p.2", 61.7, RA + 1.27, 1.0, 0, "l"), ("RJ p.3", 61.7, RA + 3.81, 1.0, 0, "l"),
     ("JP3 GND ANEMO", 80.3, 72.0, 1.0, 0, "c"), ("RJ p.2", 80.7, RA + 1.27, 1.0, 0, "l"), ("RJ p.3", 80.7, RA + 3.81, 1.0, 0, "l"),
 ] + [(t, c, 84.9, 1.3, 0, "c") for c, t in zip(RJC, ("J11 BME280", "J12 INA3221", "J13 AS5600", "J14 TERRENO", "J15 PIOGGIA", "J16 ANEMOM."))]
-HIDE_REF = {"H1", "H2", "H3", "H4", "J11", "J12", "J13", "J14", "J15", "J16", "J18", "TP1", "TP2", "TP3", "TP4"}      # nome gia' scritto accanto
+SILK = [(t, x, y + DY, h, a, j) for t, x, y, h, a, j in SILK]
+SILK += [("NEGATIVI (-): MAI AL GND", 32.6, 17.2, 1.0, 0, "l"), ("DELLA SCHEDA", 32.6, 18.8, 1.0, 0, "l"),
+         ("JP5/6/7: chiudi", 66.6, 17.2, 1.0, 0, "l"), ("SOLO senza INA", 66.6, 18.8, 1.0, 0, "l")]
+for _i, (_a, _b, _n) in enumerate((("+", "-", ("1 PANNELLO", "SOLARE")), ("IN+", "IN-", ("2 INA3221", "CH3")), ("+", "-", ("3 CARICAT.", "INGRESSO")),
+                                   ("+", "-", ("4 CARICAT.", "USCITA BAT")), ("IN+", "IN-", ("5 INA3221", "CH2")), ("+", "-", ("6 BATTERIA", "(o J10)")),
+                                   ("IN+", "IN-", ("7 INA3221", "CH1")))):
+    _x, _h = MX0 + MP * _i, 1.0 if _a == "IN+" else 1.5
+    SILK += [(_a, _x, 11.4, _h, 0, "c"), (_b, _x + 5.08, 11.4, _h, 0, "c"), (_n[0], _x + 2.54, 13.3, 1.0, 0, "c"), (_n[1], _x + 2.54, 14.9, 1.0, 0, "c")]
+POTENZA = {"/PV_P", "/CHG_IN", "/CHG_BAT", "/BAT_P", "/BAT_N", "/VBAT_IN"}
+HIDE_REF = {"H1", "H2", "H3", "H4", "J11", "J12", "J13", "J14", "J15", "J16", "J18", *MORSETTI, "TP1", "TP2", "TP3", "TP4"}      # nome gia' scritto accanto
 
 REF_FIRST = {"C8": (82.95, 54.5, 90), "C17": (46.4, 38.2, 0), "C12": (73.3, 40.7, 0), "R12": (62.0, 39.9, 0), "Q3": (59.1, 50.45, 0)}
+REF_FIRST = {k: (x, y + DY, a) for k, (x, y, a) in REF_FIRST.items()}
+
+GND_AREA, GND_CENTRO, GND_N = (8.0, DY + 32.0, 48.0, DY + 50.0), (34.0, DY + 38.4), 4     # via di cucitura attorno al GND di J17
 
 
 class Box:
@@ -97,7 +120,7 @@ def add_text(board, t, x, y, size, rot, just):
     return s
 
 
-def zone(board, name, rect, net=None, keepout=False, layers=(F, B)):
+def zone(board, name, rect, net=None, keepout=False, layers=(F, B), tracks=False):
     z = pcbnew.ZONE(board)
     ls = pcbnew.LSET()
     for l in layers:
@@ -110,7 +133,7 @@ def zone(board, name, rect, net=None, keepout=False, layers=(F, B)):
         o.Append(V(x, y))
     if keepout:
         z.SetIsRuleArea(True)
-        z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowZoneFills(True)
+        z.SetDoNotAllowTracks(not tracks); z.SetDoNotAllowVias(not tracks); z.SetDoNotAllowZoneFills(True)
         z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
     else:
         z.SetNet(net); z.SetLocalClearance(mm(0.3)); z.SetMinThickness(mm(0.3))
@@ -213,13 +236,15 @@ def piazza(netxml, dsn):
     edge.SetLayer(pcbnew.Edge_Cuts); edge.SetStart(V(0, 0)); edge.SetEnd(V(W, H)); edge.SetWidth(mm(0.1)); board.Add(edge)
     zone(board, "radio_lora", RADIO, keepout=True)
     zone(board, "antenna_devkit_margine", ANT, keepout=True)
+    # niente piano GND sotto i morsetti: un filo spellato non deve trovare il GND (D-016)
+    zone(board, "morsetti_senza_gnd", (8.2, 0.5, 91.8, 10.4), keepout=True, tracks=True)
     gnd = board.FindNet("GND")
     for l, n in ((F, "GND_F"), (B, "GND_B")):
         zone(board, n, (0.5, 0.5, W - 0.5, H - 0.5), gnd, layers=(l,))
     for t in SILK:
         add_text(board, *t)
     for t, y in (("WeatherStation v2.0", 14.0), ("lato saldature", 17.0)):
-        s = add_text(board, t, 24, y, 1.5, 0, "c"); s.SetLayer(pcbnew.B_SilkS); s.SetMirrored(True)
+        s = add_text(board, t, 24, DY + y, 1.5, 0, "c"); s.SetLayer(pcbnew.B_SilkS); s.SetMirrored(True)
     # quota di controllo per la stampa 1:1 (solo Dwgs.User)
     for a, b in (((0, -4), (100, -4)), ((0, -5.5), (0, -2.5)), ((100, -5.5), (100, -2.5))):
         g = pcbnew.PCB_SHAPE(board, pcbnew.SHAPE_T_SEGMENT); g.SetLayer(pcbnew.Dwgs_User); g.SetWidth(mm(0.15)); g.SetStart(V(*a)); g.SetEnd(V(*b)); board.Add(g)
@@ -232,14 +257,62 @@ def piazza(netxml, dsn):
     return 0 if ok and not bad else 1
 
 
+def cuci_gnd(board):
+    """Aggiunge GND_N via dove i due piani hanno rame pieno e uniscono isole diverse, vicino al GND di J17."""
+    import math
+    fill = {z.GetLayer(): z.GetFilledPolysList(z.GetLayer()) for z in board.Zones() if not z.GetIsRuleArea()}
+    pads = [bbox(p) for f in board.GetFootprints() for p in f.Pads()]
+    silk = [bbox(d) for d in board.GetDrawings() if d.GetLayer() == pcbnew.F_SilkS]
+    silk += [bbox(g) for f in board.GetFootprints() for g in [*f.GraphicalItems(), f.Reference()] if g.GetLayer() == pcbnew.F_SilkS and isinstance(g, pcbnew.PCB_TEXT)]
+
+    vias = [(tomm(t.GetPosition().x) - OX, tomm(t.GetPosition().y) - OY) for t in board.GetTracks() if t.GetClass() == "PCB_VIA"]
+
+    def island(layer, x, y):
+        ps = fill[layer]
+        ring = [(x + .75 * math.cos(k * math.pi / 8), y + .75 * math.sin(k * math.pi / 8)) for k in range(16)]
+        for i in range(ps.OutlineCount()):
+            if all(ps.Contains(V(*q), i) for q in ring):
+                return i
+        return None
+    main = {l: max(range(fill[l].OutlineCount()), key=lambda i: fill[l].Outline(i).Area()) for l in (F, B)}
+    x0, y0, x1, y1 = GND_AREA
+    cand = []
+    for i in range(int((x1 - x0) * 4) + 1):
+        for j in range(int((y1 - y0) * 4) + 1):
+            x, y = x0 + i / 4, y0 + j / 4
+            q = Box(x - .4, y - .4, x + .4, y + .4)
+            if any(q.hit(o, .3) for o in pads) or any(q.hit(o, .1) for o in silk) or any(math.dist((x, y), v) < 2 for v in vias):
+                continue
+            isl = island(F, x, y), island(B, x, y)
+            if None not in isl and (isl[0] == main[F]) != (isl[1] == main[B]):     # un lato sul piano principale, l'altro no
+                cand.append((math.dist((x, y), GND_CENTRO), x, y))
+    chosen = []
+    for _, x, y in sorted(cand):
+        if all(math.dist((x, y), c) >= 4 for c in chosen):
+            chosen.append((x, y))
+        if len(chosen) == GND_N:
+            break
+    for x, y in chosen:
+        v = pcbnew.PCB_VIA(board)
+        v.SetPosition(V(x, y)); v.SetWidth(mm(0.8)); v.SetDrill(mm(0.4)); v.SetLayerPair(F, B); v.SetNet(board.FindNet("GND"))
+        board.Add(v)
+    print("via GND aggiunte:", chosen)
+
+
 def sbroglia(ses):
     board = pcbnew.LoadBoard(str(PCB))
     ok = pcbnew.ImportSpecctraSES(board, str(ses))
     board.BuildConnectivity()
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    cuci_gnd(board)
+    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     board.BuildConnectivity()
     pcbnew.SaveBoard(str(PCB), board)
     tr = [t for t in board.GetTracks() if t.GetClass() == "PCB_TRACK"]
+    fuori = {t.GetNetname() for t in tr if min(t.GetStart().y, t.GetEnd().y) < mm(OY + 19) and t.GetNetname() not in POTENZA}
+    if fuori:
+        print("ERRORE: piste di segnale nella fascia dei morsetti:", fuori)
+        return 1
     print(f"SES: {ok}, piste {len(tr)}, via {len(board.GetTracks()) - len(tr)}, collegamenti mancanti {board.GetConnectivity().GetUnconnectedCount(False)}")
     return 0 if ok else 1
 

@@ -1,6 +1,7 @@
 """Catena della fase 3: piazzamento, sbroglio, DRC, export, meccanica.yaml.
 
   build_pcb.py              riusa le piste salvate in sbroglio/ (serve che il DSN non sia cambiato)
+  build_pcb.py --esporta    non tocca la scheda: solo DRC, export e meccanica.yaml
   build_pcb.py --sbroglia   rilancia Freerouting (variabile FREEROUTING_JAR, predefinito C:/tools/freerouting.jar)
 """
 import json
@@ -56,27 +57,31 @@ def drc():
 
 
 FAB.mkdir(exist_ok=True); R.mkdir(exist_ok=True)
-net, dsn, ses = TMP / "net.xml", TMP / f"{PROJ}.dsn", R / f"{PROJ}.ses"
-run(CLI, "sch", "export", "netlist", "--format", "kicadxml", "-o", net, SCH, quiet=True)
-kpy("piazza", net, dsn)
-norm = re.sub(r"^\(pcb .*$", f"(pcb {PROJ}.dsn", dsn.read_text(encoding="utf8"), count=1, flags=re.M)
-dsn.write_text(norm, encoding="utf8", newline="\n")
-saved = R / f"{PROJ}.dsn"
-geo = lambda t: re.sub(r' \(PN (?:"[^"]*"|[^)]*)\)', "", t)     # i valori dei componenti non toccano le piste
-if "--sbroglia" in sys.argv or not ses.exists():
-    out = run("java", "-jar", JAR, "--gui.enabled=false", "-de", dsn, "-do", ses, "-mp", 100, "-mt", 1, "-da", timeout=900, tries=1, quiet=True).stdout
-    print(*[l for l in out.splitlines() if "stage completed" in l], sep="\n")
-    shutil.copy(dsn, saved)
-elif geo(saved.read_text(encoding="utf8")) != geo(norm):
-    sys.exit("Il piazzamento o la netlist sono cambiati rispetto alle piste salvate: rilanciare con --sbroglia")
-kpy("sbroglia", ses)
-# pad GND con un solo raggio termico: si ruotano i raggi di 30 gradi e si ricontrolla, la regola non cambia
-pts = lambda d: sorted({f"{i['pos']['x']:.3f},{i['pos']['y']:.3f}" for v in d["violations"] if v["type"] == "starved_thermal"
-                        for i in v["items"] if "Zone" not in i["description"]})
-for _ in range(3):
-    if not (p := pts(drc())):
-        break
-    kpy("raggi", *p)
+if "--esporta" not in sys.argv:
+    net, dsn, ses = TMP / "net.xml", TMP / f"{PROJ}.dsn", R / f"{PROJ}.ses"
+    run(CLI, "sch", "export", "netlist", "--format", "kicadxml", "-o", net, SCH, quiet=True)
+    kpy("piazza", net, dsn)
+    norm = re.sub(r"^\(pcb .*$", f"(pcb {PROJ}.dsn", dsn.read_text(encoding="utf8"), count=1, flags=re.M)
+    dsn.write_text(norm, encoding="utf8", newline="\n")
+    saved = R / f"{PROJ}.dsn"
+    # valori dei componenti e disegni dei corpi non toccano le piste: esclusi dal confronto
+    geo = lambda t: re.sub(r"\s+", " ", re.sub(r"\(outline \((?:path|polygon) [^()]*\)\)", "", re.sub(r' \(PN (?:"[^"]*"|[^)]*)\)', "", t)))
+    if "--sbroglia" in sys.argv or not ses.exists():
+        out = run("java", "-jar", JAR, "--gui.enabled=false", "-de", dsn, "-do", ses, "-mp", 100, "-mt", 1, "-da", timeout=900, tries=1, quiet=True).stdout
+        print(*[l for l in out.splitlines() if "stage completed" in l], sep="\n")
+        shutil.copy(dsn, saved)
+    elif geo(saved.read_text(encoding="utf8")) != geo(norm):
+        sys.exit("Il piazzamento o la netlist sono cambiati rispetto alle piste salvate: rilanciare con --sbroglia")
+    kpy("sbroglia", ses)
+    # pad GND con un solo raggio termico: si ruotano i raggi di 30 gradi e si ricontrolla, la regola non cambia
+    pts = lambda d: sorted({f"{i['pos']['x']:.3f},{i['pos']['y']:.3f}" for v in d["violations"] if v["type"] == "starved_thermal"
+                            for i in v["items"] if "Zone" not in i["description"]})
+    for _ in range(3):
+        if not (p := pts(drc())):
+            break
+        kpy("raggi", *p)
+elif not PCB.exists():
+    sys.exit("--esporta: manca il .kicad_pcb")
 
 run(CLI, "pcb", "drc", "--schematic-parity", "--severity-all", "--exit-code-violations", "-o", FAB / "drc.rpt", PCB)
 

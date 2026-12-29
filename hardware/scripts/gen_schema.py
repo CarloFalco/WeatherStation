@@ -223,16 +223,16 @@ def D(ref, x, y):
 
 
 def TP(ref, net, x, y):
-    place("Connector:TestPoint", ref, net, x, y, fp="TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm", ref_at=(1.9, -4.3, "left"),
+    place("Connector:TestPoint", ref, net, x, y, fp="WeatherStation:TestPoint_D2.0mm_Drill1.0mm", ref_at=(1.9, -4.3, "left"),
           val_at=(1.9, -2.3, "left"), in_bom=False)
 
 
 def alimentazione():
-    block("1. ALIMENTAZIONE  (batteria 1S via INA3221 CH1 -> 3V3)", 12.7, 15.24, 200.66, 78.74)
+    block("1. ALIMENTAZIONE  (batteria 1S -> INA3221 CH1 -> 3V3)", 12.7, 15.24, 200.66, 78.74)
     y = 40.64
-    place("Connector_Generic:Conn_01x02", "J10", "VBAT JST-XH", 25.4, y, 0, "y", fp="Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+    place("Connector_Generic:Conn_01x02", "J10", "BATTERIA JST-XH", 25.4, y, 0, "y", fp="Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
           ds="https://www.jst-mfg.com/product/pdf/eng/eXH.pdf", ref_at=(0, -3.81, "center"), val_at=(0, 6.35, "center"),
-          fields={"MPN": "B2B-XH-A", "Nota": "1 = +, 2 = -; polarizzato", "Da_confermare": "polarita' dei cavi JST gia' crimpati: misurarla prima di collegare"})
+          fields={"MPN": "B2B-XH-A", "Nota": "1 = +, 2 = -; in alternativa al morsetto J24, mai due batterie insieme", "Da_confermare": "polarita' dei cavi JST gia' crimpati: misurarla prima di collegare"})
     text("1 = +\n2 = -", 17.78, y - 1.27)
     place("Device:Polyfuse", "F1", "PTC 1A MF-RHT100", 43.18, y, 90, fp="Fuse:Fuse_Bourns_MF-RHT100",
           fields={"MPN": "Bourns MF-RHT100", "Da_confermare": "resistenza a freddo da misurare (obiettivo <= 0,3 ohm)"},
@@ -241,7 +241,8 @@ def alimentazione():
     place("Transistor_FET:IRLZ44N", "Q1", "IRLZ44N", 55.88, y + 12.7, 270, "y", fp="Package_TO_SOT_THT:TO-220-3_Vertical",
           ds=DSH + "irlz44n_datasheet.pdf", ref_at=(0, 6.6, "center"), val_at=(0, 8.6, "center"),
           fields={"MPN": "IRLZ44NPbF", "Nota": "protezione inversione sul ritorno: 1=G 2=D 3=S, D verso batteria"})
-    wire(P("J10", 1), P("F1", 1))
+    wire(P("J10", 1), (36.83, y)); label("BAT_P", 36.83, y, "left")
+    f = P("F1", 1); wire(f, (f[0], y + 5.08)); label("VBAT_IN", f[0], y + 5.08)
     wire(P("J10", 2), (35.56, y + 2.54), (35.56, P("Q1", 2)[1]), P("Q1", 2))
     label("BAT_N", 36.83, P("Q1", 2)[1])
     g = P("Q1", 3)
@@ -388,7 +389,7 @@ def lora():
     cx, cy = 251.46, 121.92
     place("WeatherStation:LoRa_SX1276_8pin", "J17", "LoRa SX1276", cx, cy, fp="WeatherStation:LoRa_SX1276_Header_1x08", ds=RIF + "sx1276_datasheet.pdf",
           ref_at=(0, -13.2, "center"), val_at=(0, 13.4, "center"),
-          fields={"MPN": "breakout SX1276 868 MHz 8 pin", "Da_confermare": "ingombro, ordine pin; fila A passo 2,54 oppure fila B JST XH 2,50 (v1.0)"})
+          fields={"MPN": "breakout SX1276 868 MHz 8 pin", "Da_confermare": "ingombro, ordine pin; fila A passo 2,54 oppure fila B JST XH 2,50 (v1.0), tacche verso la fila A"})
     for n, s in ((2, "LORA_DIO0"), (3, "LORA_RST"), (4, "LORA_NSS"), (5, "LORA_SCK"), (6, "LORA_MISO"), (7, "LORA_MOSI")):
         x, y = P("J17", n); wire((x, y), (x - 15.24, y)); label(s, x - 15.24, y)
     x, y = P("J17", 1); wire((x, y), (x - 20.32, y), (x - 20.32, y + 2.54)); power("GND", x - 20.32, y + 2.54)
@@ -477,11 +478,12 @@ def get_fp(node):
 
 def write_project():
     """Progetto con regole di scheda: spec 04, piu' severe dei minimi JLCPCB."""
-    cls = lambda name, track, prio, clr=0.25: {"name": name, "clearance": clr, "track_width": track, "via_diameter": 0.8, "via_drill": 0.4,
+    cls = lambda name, track, prio, clr=0.25, via=(0.8, 0.4): {"name": name, "clearance": clr, "track_width": track, "via_diameter": via[0], "via_drill": via[1],
                                                "microvia_diameter": 0.3, "microvia_drill": 0.1, "diff_pair_width": 0.3, "diff_pair_gap": 0.25,
                                                "priority": prio, "wire_width": 6, "bus_width": 12, "line_style": 0,
                                                "schematic_color": "rgba(0, 0, 0, 0.000)", "pcb_color": "rgba(0, 0, 0, 0.000)"}
-    power_nets = ["GND", "3V3", "3V3_SW", "VBAT", "/LDO_OUT", "/BAT_N", "Net-(J10-Pin_1)"]
+    power_nets = ["GND", "3V3", "3V3_SW", "VBAT", "/LDO_OUT"]
+    potenza = ["/PV_P", "/CHG_IN", "/CHG_BAT", "/BAT_P", "/BAT_N", "/VBAT_IN"]      # pannello, caricatore, batteria
     pro = {"board": {"design_settings": {
                "defaults": {"silk_text_size_h": 1.0, "silk_text_size_v": 1.0, "silk_text_thickness": 0.15},
                "rules": {"min_clearance": 0.25, "min_track_width": 0.3, "min_via_diameter": 0.7, "min_via_annular_width": 0.2,
@@ -489,21 +491,50 @@ def write_project():
                          "min_hole_to_hole": 0.45, "min_text_height": 1.0, "min_text_thickness": 0.15, "min_silk_clearance": 0.0,
                          "min_resolved_spokes": 2, "min_connection": 0.0}}},
            "meta": {"filename": f"{PROJ}.kicad_pro", "version": 3},
-           "net_settings": {"classes": [cls("Default", 0.4, 2147483647), cls("Power", 1.0, 0)], "meta": {"version": 4},
-                            "netclass_assignments": None, "netclass_patterns": [{"netclass": "Power", "pattern": n} for n in power_nets]},
+           "net_settings": {"classes": [cls("Default", 0.4, 2147483647), cls("Power", 1.0, 1), cls("Potenza", 2.0, 0, 0.3, (1.6, 0.9))], "meta": {"version": 4},
+                            "netclass_assignments": None, "netclass_patterns": [{"netclass": "Power", "pattern": n} for n in power_nets]
+                                                 + [{"netclass": "Potenza", "pattern": n} for n in potenza]},
            "sheets": [[ROOT_UUID, "Root"]], "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
            "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []}, "text_variables": {}}
     (HW / f"{PROJ}.kicad_pro").write_text(json.dumps(pro, indent=2) + "\n", encoding="utf8", newline="\n")
 
 
+def morsetti():
+    block("8. MORSETTI DI POTENZA  (catena: pannello -> CH3 -> caricatore -> CH2 -> batteria -> CH1 -> scheda)", 12.7, 236.22, 200.66, 284.48)
+    y = 251.46
+    for i, (ref, val, a, b, nota) in enumerate((
+            ("J19", "PANNELLO", "PV_P", "BAT_N", "1 = +, 2 = -"), ("J20", "INA3221 CH3", "PV_P", "CHG_IN", "1 = IN+, 2 = IN-"),
+            ("J21", "CARICATORE IN", "CHG_IN", "BAT_N", "1 = +, 2 = -"), ("J22", "CARICATORE BAT", "CHG_BAT", "BAT_N", "1 = +, 2 = -"),
+            ("J23", "INA3221 CH2", "CHG_BAT", "BAT_P", "1 = IN+, 2 = IN-"), ("J24", "BATTERIA", "BAT_P", "BAT_N", "1 = +, 2 = -; in alternativa a J10"),
+            ("J25", "INA3221 CH1", "BAT_P", "VBAT_IN", "1 = IN+, 2 = IN-"))):
+        x = 33.02 + 26.67 * i
+        place("Connector:Screw_Terminal_01x02", ref, val, x, y, fp="WeatherStation:Morsetto_1x02_P5.08mm", ds=DSH + "phoenix_mkds_1.5_datasheet.pdf",
+              ref_at=(0, -5.6, "center"), val_at=(0, -3.6, "center"),
+              fields={"MPN": "morsetto a vite 2 poli passo 5,08 (tipo Phoenix MKDS 1,5/ 2-5,08)", "Nota": nota, "Da_confermare": "modello acquistato: controllo con stampa 1:1"})
+        for n, net in ((1, a), (2, b)):
+            px, py = P(ref, n)
+            wire((px, py), (px - 8.89, py)); label(net, px - 8.89, py)
+    y = 270.51
+    for i, (ref, val, a, b) in enumerate((("JP7", "SENZA INA CH3", "PV_P", "CHG_IN"), ("JP6", "SENZA INA CH2", "CHG_BAT", "BAT_P"), ("JP5", "SENZA INA CH1", "BAT_P", "VBAT_IN"))):
+        x = 38.1 + 45.72 * i
+        place("Jumper:Jumper_2_Open", ref, val, x, y, fp="Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", ref_at=(0, -5.6, "center"),
+              val_at=(0, -3.6, "center"), fields={"MPN": "strip 1x02", "Nota": "aperto (default) = corrente nello shunt; chiuso = canale scavalcato, solo senza INA3221"})
+        l, r_ = P(ref, 1), P(ref, 2)
+        wire(l, (l[0] - 8.89, l[1])); label(a, l[0] - 8.89, l[1]); wire(r_, (r_[0] + 8.89, r_[1])); label(b, r_[0] + 8.89, r_[1], "left")
+    text("BAT_N: negativo di pannello, caricatore e batteria, a monte di Q1. MAI collegato al GND della scheda.\n"
+         "JP5-JP7 chiusi = funzionamento senza modulo INA3221 (con il modulo montato la misura del canale legge circa 0).\n"
+         "Una sola batteria: J24 oppure J10.", 17.78, 275.59)
+
+
 def main():
-    alimentazione(); ramo_sensori(); ingressi(); devkit(); lora(); varie(); rj()
+    alimentazione(); ramo_sensori(); ingressi(); devkit(); lora(); varie(); rj(); morsetti()
     text("NOTE\n"
-         "1. Solo componenti a foro passante. Nessun boost 5 V, nessun pull-up a 5 V.\n"
-         "2. Sempre alimentati (3V3): U1, radio, pull-up RAIN/BTN. Tutto il resto e' su 3V3_SW.\n"
-         "3. LED di alimentazione dei moduli esterni da rimuovere; AS5600 in modo 3,3 V; sonda terreno con uscita <= 3,3 V.\n"
-         "4. Piedinature TO-92 verificate sui datasheet citati (tabella in hardware/README.md): altro produttore = ricontrollare.\n"
-         "5. DA CONFERMARE: connettori RJ (J11-J16), modulo LoRa (J17), resistenza di F1, polarita' dei cavi JST per J10.", 15.24, 238.76)
+         "1. Solo foro passante. Nessun boost 5 V, nessun pull-up a 5 V.\n"
+         "2. Sempre su 3V3: U1, radio, pull-up RAIN/BTN. Il resto e' su 3V3_SW.\n"
+         "3. Moduli esterni: LED da rimuovere; AS5600 in modo 3,3 V; sonda terreno <= 3,3 V.\n"
+         "4. Piedinature TO-92 dai datasheet citati nel README: altro produttore = ricontrollare.\n"
+         "5. DA CONFERMARE: prese RJ (J11-J16), modulo LoRa (J17), F1, polarita' del cavo JST per J10,\n"
+         "   morsetti a vite (J19-J25).", 205.74, 238.76)
     missing = {k for k in pinpos if not k[0].startswith("#")} - used_pins
     assert not missing, missing
     emit_wires()

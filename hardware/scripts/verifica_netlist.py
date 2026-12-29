@@ -150,7 +150,9 @@ for refs, v in (("R1 R2 R5", "10k"), ("R3 R10 R18 R19 R20", "100k"), ("R4 R13 R1
                 ("R14 R16", "100"), ("R21", "1M"), ("C1 C7 C17", "10uF"), ("C2 C3", "1uF"), ("C4", "220uF"), ("C10", "10nF"),
                 ("C5 C6 C8 C9 C11 C12 C13 C14 C15 C16", "100nF"), (" ".join(f"D{i}" for i in range(1, 11)), "1N4148"), ("D11", "SA5.0A"),
                 ("Q1", "IRLZ44N"), ("Q2", "2N3904"), ("Q3", "PN2907A"), ("U1", "ESP32-C6-DevKitC-1"), ("U2", "MCP1700-3302E/TO"),
-                ("F1", "PTC 1A MF-RHT100"), ("J10", "VBAT JST-XH"), ("J11", "BME280"), ("J12", "INA3221"), ("J13", "AS5600 (DIR. VENTO)"),
+                ("F1", "PTC 1A MF-RHT100"), ("J10", "BATTERIA JST-XH"), ("J19", "PANNELLO"), ("J20", "INA3221 CH3"), ("J21", "CARICATORE IN"),
+                ("J22", "CARICATORE BAT"), ("J23", "INA3221 CH2"), ("J24", "BATTERIA"), ("J25", "INA3221 CH1"),
+                ("JP5", "SENZA INA CH1"), ("JP6", "SENZA INA CH2"), ("JP7", "SENZA INA CH3"), ("J11", "BME280"), ("J12", "INA3221"), ("J13", "AS5600 (DIR. VENTO)"),
                 ("J14", "SONDA TERRENO"), ("J15", "PLUVIOMETRO"), ("J16", "ANEMOMETRO"), ("J17", "LoRa SX1276"), ("J18", "ESPANSIONE"),
                 ("JP1", "JP_PWR"), ("JP2", "GND RAIN"), ("JP3", "GND ANEMO"), ("JP4", "PULL-UP ANEMO"), ("SW1", "RESET CONFIG 3 s"),
                 ("TP1", "VBAT"), ("TP2", "3V3"), ("TP3", "3V3_SW"), ("TP4", "GND"), ("H1 H2 H3 H4", "M3")):
@@ -160,7 +162,8 @@ for r in comp:
     check(value[r] == VAL.get(r), f"{r}: valore {value[r]}, atteso {VAL.get(r)}")
 check(dnp == {"R10"}, f"componenti non montati: {sorted(dnp)}, atteso solo R10")
 NETS = {
-    "Net-(J10-Pin_1)": "J10.1 F1.1", "BAT_N": "J10.2 Q1.2", "Net-(Q1-G)": "Q1.1 R1.2",
+    "PV_P": "J19.1 J20.1 JP7.1", "CHG_IN": "J20.2 J21.1 JP7.2", "CHG_BAT": "J22.1 J23.1 JP6.1", "BAT_P": "J23.2 J24.1 J10.1 J25.1 JP6.2 JP5.1",
+    "VBAT_IN": "J25.2 JP5.2 F1.1", "BAT_N": "J19.2 J21.2 J22.2 J24.2 J10.2 Q1.2", "Net-(Q1-G)": "Q1.1 R1.2",
     "VBAT": "F1.2 R1.1 TP1.1 C1.1 C2.1 U2.2", "LDO_OUT": "U2.3 C3.1 JP1.1",
     "3V3": "JP1.2 TP2.1 U1.J1-1 C17.1 C5.1 R5.1 Q3.1 R8.1 JP4.1 R12.1 D1.1 D3.1 J17.8 C4.1 C6.1 R18.1 J18.4",
     "3V3_SW": "Q3.3 TP3.1 C7.1 C8.1 D11.1 JP4.3 R13.1 R15.1 D5.1 D7.1 D9.1 J11.5 J12.5 J13.5 J14.5 C13.1 C14.1 C15.1 C16.1 J18.3",
@@ -184,6 +187,11 @@ for n, nodes in NETS.items():
         check(want in real, f"rete {n}: nodi attesi {sorted(want)} non trovati")
     else:
         check(got == want, f"rete {n}: mancano {sorted(want - got)}, estranei {sorted(got - want)}")
+# D-016/D-036: negativi di potenza solo su BAT_N, che tocca il GND unicamente attraverso Q1 (D = BAT_N, S = GND)
+for r, p in (("J19", 2), ("J21", 2), ("J22", 2), ("J24", 2), ("J10", 2)):
+    check(at(r, p) == "BAT_N" != "GND", f"NEGATIVO DI POTENZA {r}.{p} su {at(r, p)}: deve stare su BAT_N, mai sul GND")
+ponti = [r for r in comp if {"BAT_N", "GND"} <= {n for (c, _), n in net.items() if c == r}]
+check(ponti == ["Q1"], f"componenti tra BAT_N e GND: {ponti}, atteso solo Q1")
 check(len(real) == len(NETS), f"reti: {len(real)}, attese {len(NETS)}")
 
 # 6. pin del simbolo = piazzole del footprint, solo THT

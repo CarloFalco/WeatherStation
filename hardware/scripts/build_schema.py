@@ -1,4 +1,5 @@
 """Catena completa della fase 1: librerie, schema, ERC, verifica netlist, PDF, BOM."""
+import csv
 import subprocess
 import sys
 from kicad_env import CLI, HW, PROJ
@@ -30,4 +31,16 @@ for cmd in STEPS:
             rc = "timeout"
     if rc:
         sys.exit(f"FALLITO ({rc}): {cmd}")
+# Accessori che non sono simboli dello schema
+EXTRA = [
+    ("(U1)", "strip femmina 1x16", "passo 2,54, altezza 8,5 mm", "porta la DevKit", "", 2),
+    ("(J17)", "strip femmina 1x8 OPPURE presa JST XH 8 poli", "passo 2,54 altezza 8,5 mm / B8B-XH-A passo 2,50", "una sola delle due; XH con le tacche verso la fila 2,54",
+     "quale serve dipende dal modulo e dal cavo", 1),
+    ("(J10)", "connettore volante JST XH 2 poli", "XHP-2 + 2 contatti a crimpare serie SXH", "cavo batteria verso J10", "polarita' del cavo da misurare", 1),
+    ("(JP1 JP2 JP3)", "cappuccio per ponticello", "passo 2,54", "JP4-JP7 sono aperti nella configurazione di default; 3 in piu' per JP5-JP7 se manca l'INA3221", "", 6),
+]
+with (FAB / f"{PROJ}_bom.csv").open("a", encoding="utf8", newline="") as f:
+    w = csv.writer(f, quoting=csv.QUOTE_ALL, lineterminator="\n")
+    for rif, val, cod, nota, dc, q in EXTRA:
+        w.writerow([rif, val, "", cod, "", nota, dc, q, ""])
 print("OK: tutti i passi completati")

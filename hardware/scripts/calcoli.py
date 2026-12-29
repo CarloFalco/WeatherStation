@@ -44,3 +44,20 @@ pcb = q[2:7]
 print(f"  {'TOTALE':56s} {sum(x[1] for x in q):6.1f} {sum(x[2] for x in q):6.1f}  (limite 80)")
 print(f"  di cui componenti del PCB: {sum(x[1] for x in pcb):.1f} / {sum(x[2] for x in pcb):.1f}")
 print(f"  reed fermo chiuso: RAIN +{3.3/48e3*1e6:.0f} uA; ANEMO 0 con pull-up interno spento, +{3.3/101e3*1e6:.0f} uA solo con R10 montata e JP4 su 3V3 fisso")
+
+print("== Morsetti e piste di potenza (D-036)")
+P_PAN, V_PAN = 4.0, 6.0                              # config/parametri.yaml, da_confermare
+i_mpp = P_PAN / V_PAN
+i_sc = 1.10 * i_mpp                                  # ASSUNTO: corrente di corto circa 10% oltre il punto di massima potenza
+voc = 1.25 * V_PAN                                   # ASSUNTO: tensione a vuoto circa 1,25 volte la nominale; col freddo sale ancora
+i_ch = P_PAN * .90 / 3.0                             # ASSUNTO: rendimento 90%, batteria scarica a 3,0 V: caso peggiore
+print(f"  pannello: {i_mpp:.2f} A al punto di lavoro, {i_sc:.2f} A in corto, a vuoto circa {voc:.1f} V (+15% a freddo: {voc*1.15:.1f} V); limiti: CN3791 28 V, INA3221 26 V")
+print(f"  carica: fino a {i_ch:.2f} A; scheda: 0,16 A di picco; F1 limita la sola scheda (Ihold 1,0 A, Itrip 1,8 A)")
+RQ = .000498                                         # ohm per quadro, rame 35 um a 25 C
+def ipc(w_mm, dt):                                   # IPC-2221, strato esterno, 35 um
+    return .048 * dt ** .44 * (w_mm / .0254 * 1.378) ** .725
+for w in (1.0, 2.0):
+    print(f"  pista {w:.0f} mm: {RQ/w*1e3:.2f} mohm/mm, {ipc(w, 10):.1f} A per +10 K, {ipc(w, 20):.1f} A per +20 K")
+for n, i, l in (("pannello e caricatore, 60 mm", i_sc, 60), ("caricatore-batteria, 60 mm", i_ch, 60), ("batteria-scheda e ritorno, 260 mm", .158, 260)):
+    print(f"  {n}: {i:.2f} A, caduta {i*RQ/2*l*1e3:.0f} mV, {i*i*RQ/2*l*1e3:.0f} mW")
+print(f"  shunt 100 mohm a {i_ch:.2f} A: {i_ch*.1*1e3:.0f} mV (fondo scala INA3221 163,8 mV = 1,64 A), {i_ch**2*.1*1e3:.0f} mW")

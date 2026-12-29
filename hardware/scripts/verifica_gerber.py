@@ -29,7 +29,10 @@ ends = Counter(p for s in segs for p in s)
 xs, ys = [p[0] for p in ends], [p[1] for p in ends]
 size = (round(max(xs) - min(xs), 3), round(max(ys) - min(ys), 3))
 chk(len(segs) == 4 and all(c == 2 for c in ends.values()), f"contorno non chiuso: {segs}")
-chk(size == (100.0, 100.0), f"dimensioni {size}")
+pcb = parse((HW / f"{PROJ}.kicad_pcb").read_text(encoding="utf8"))
+edge = next(r for r in getall(pcb, "gr_rect") if get(r, "layer")[1] == "Edge.Cuts")
+W, H = (round(abs(float(get(edge, "end")[i]) - float(get(edge, "start")[i])), 3) for i in (1, 2))
+chk(size == (W, H), f"dimensioni {size}, attese {(W, H)}")
 
 # strati non vuoti
 for s in want[:7]:
@@ -51,7 +54,6 @@ def drill(s):
 
 
 import math
-pcb = parse((HW / f"{PROJ}.kicad_pcb").read_text(encoding="utf8"))
 ax, ay = map(float, get(get(pcb, "setup"), "aux_axis_origin")[1:3])
 exp = {"PTH": Counter(), "NPTH": Counter()}
 for f in getall(pcb, "footprint"):
@@ -71,7 +73,7 @@ for k in exp:
     print(f"  {k}: {sum(got.values())} fori, diametri {sorted({q[2] for q in got})}")
     chk(sum(got.values()) == sum(exp[k].values()) and not miss, f"{k}: attesi {sum(exp[k].values())}, trovati {sum(got.values())}, fuori posto {miss[:5]}")
     chk(min(q[2] for q in got) >= 0.3 and max(q[2] for q in got) <= 6.3, f"{k}: diametro fuori limite")
-    chk(all(0 < q[0] < 100 and 0 < q[1] < 100 for q in got), f"{k}: fori fuori dalla scheda")
+    chk(all(0 < q[0] < W and 0 < q[1] < H for q in got), f"{k}: fori fuori dalla scheda")
 print(f"contorno {size[0]} x {size[1]} mm chiuso, errori {len(errors)}")
 for e in errors:
     print("ERRORE:", e)

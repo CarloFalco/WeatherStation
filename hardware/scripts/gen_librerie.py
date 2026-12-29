@@ -168,18 +168,22 @@ def model(path, xyz=(0, 0, 0), rot=(0, 0, 0)):
 
 def gen_lora():
     # Fila A: header 1x08 passo 2,54 (spec 01). Fila B: JST XH B8B-XH-A passo 2,50, come misurato sul PDF della v1.0.
-    # Stesso numero di pin = stessa rete: se ne monta una sola. Quote XH: footprint KiCad JST_XH_B8B-XH-A ruotato di 270 gradi.
+    # Stesso numero di pin = stessa rete: se ne monta una sola. Quote del corpo XH: footprint KiCad JST_XH_B8B-XH-A.
+    # VERSO: come sulla v1.0 (vettori di WeatherStationV2_PCB.pdf: pin 1 = GND in alto a y 60,21, pin 8 = 3V3 in basso a y 77,71,
+    # tacche a sinistra a 2,40 mm dai pin, lato chiuso a 3,40 mm). E' l'opposto della numerazione JST: tacche in alto = pin 1 a DESTRA.
+    # Le tacche guardano quindi la fila A. Girare il connettore scambia GND e 3V3 sul cavo v1.0.
     XB = 5.4
     b = [fprop("Reference", "REF**", -4.2, 8.89, "F.SilkS"), fprop("Value", "LoRa_SX1276_Header_1x08", 0, 24, "F.Fab"),
          fprop("Datasheet", "", 0, 0, "F.Fab", True), fprop("Description", "", 0, 0, "F.Fab", True), ["attr", "through_hole"],
          box(-1.33, -1.33, 1.33, 19.11, "F.SilkS", 0.12), box(-1.27, -1.27, 1.27, 19.05, "F.Fab", 0.1),
-         box(XB - 3.51, -2.56, XB + 2.46, 20.06, "F.SilkS", 0.12), box(XB - 3.4, -2.45, XB + 2.35, 19.95, "F.Fab", 0.1),
-         line(XB + 1.7, 0.75, XB + 1.7, 16.75, "F.SilkS", 0.12),
-         box(-1.8, -2.95, XB + 2.85, 20.45, "F.CrtYd", 0.05), text("${REFERENCE}", 0, 8.89, "F.Fab", 1.0, 90),
-         text("2,54", 0, -2.4, "F.SilkS"), text("XH 2,50", XB, -3.6, "F.SilkS")]
+         box(XB - 2.46, -2.56, XB + 3.51, 20.06, "F.SilkS", 0.12), box(XB - 2.35, -2.45, XB + 3.4, 19.95, "F.Fab", 0.1),
+         *[box(XB - 2.45, y0, XB - 1.7, y1, layer, 0.12) for layer in ("F.SilkS", "F.Fab") for y0, y1 in ((-2.55, -0.75), (0.75, 16.75), (18.25, 20.05))],
+         text("LATO TACCHE XH", 2.1, 8.75, "F.SilkS", 1.0, 90),
+         box(-1.8, -2.95, XB + 3.9, 20.45, "F.CrtYd", 0.05), text("${REFERENCE}", 0, 8.89, "F.Fab", 1.0, 90),
+         text("2,54", 0, -2.4, "F.SilkS"), text("XH 2,50", XB + 0.5, -3.6, "F.SilkS")]
     for i, (n, _) in enumerate(LORA):
         b += [pad(str(i + 1), 0, i * 2.54, 1.7, 1.0, i == 0), pad(str(i + 1), XB, i * 2.5, 1.7, 1.0, i == 0),
-              text(n, XB + 5.4, i * 2.5, "F.SilkS")]
+              text(n, XB + 6.1, i * 2.5, "F.SilkS")]
     b.append(model("Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x08_P2.54mm_Vertical.step"))
     footprint("LoRa_SX1276_Header_1x08", "Modulo LoRa 8 pin: strip 1x08 passo 2,54 oppure JST XH passo 2,50; DA CONFERMARE ingombro e ordine",
               "LoRa SX1276 header", b)
@@ -208,7 +212,36 @@ def gen_rj():
     (PRETTY / "RJ_6P6C_v1.0.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
 
 
+def gen_tp():
+    """Test point KiCad con il cerchio serigrafato piu' largo: 0,24 mm dalla piazzola (JLCPCB chiede 0,15)."""
+    fp = parse((SHARE / "footprints/TestPoint.pretty/TestPoint_THTPad_D2.0mm_Drill1.0mm.kicad_mod").read_text(encoding="utf8"))
+    name = "TestPoint_D2.0mm_Drill1.0mm"
+    fp[1] = Q(name)
+    for p in getall(fp, "property"):
+        if p[1] == "Value":
+            p[2] = Q(name)
+    for c in getall(fp, "fp_circle"):
+        if get(c, "layer")[1] == "F.SilkS":
+            get(c, "end")[1:] = ["0", "1.3"]
+    (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
+
+
+def gen_morsetto():
+    """Morsetto Phoenix MKDS 1,5/2-5,08 della libreria KiCad, senza il triangolino di pin 1 (finirebbe sul bordo) e con i poli scambiati."""
+    src = "TerminalBlock_Phoenix.pretty/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal.kicad_mod"
+    fp = parse((SHARE / "footprints" / src).read_text(encoding="utf8"))
+    name = "Morsetto_1x02_P5.08mm"
+    fp[1] = Q(name)
+    for p in getall(fp, "property"):
+        if p[1] == "Value":
+            p[2] = Q(name)
+    for p in getall(fp, "pad"):      # guardando l'imbocco dei cavi il polo 1 e' a sinistra: sulla scheda si legge "+ -"
+        p[1] = Q({"1": "2", "2": "1"}[p[1]])
+    fp[:] = [x for x in fp if not (isinstance(x, list) and x[0] == "fp_poly" and get(x, "layer")[1] == "F.SilkS")]
+    (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
+
+
 if __name__ == "__main__":
     PRETTY.mkdir(parents=True, exist_ok=True)
-    gen_symbols(); gen_devkit(); gen_lora(); gen_rj()
+    gen_symbols(); gen_devkit(); gen_lora(); gen_rj(); gen_tp(); gen_morsetto()
     print("librerie locali generate in", HW / "lib")
