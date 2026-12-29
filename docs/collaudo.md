@@ -281,18 +281,18 @@ Per fare prove rapide puoi ridurre `interval_s` (effettivo non sotto 78 s); **ri
 
 ## M. Meccanica e sistema
 
-> 🚧 Il contenitore è ancora in lavorazione: `[criteri di M-01 e M-02 DA COMPLETARE sul disegno definitivo]`.
+Disegno: `cad/` (vedi `cad/STAMPA.md`). Nessun grado IP è dichiarato: i metodi qui sotto sono proposti.
 
 ### M-01 Tenuta all'acqua (PRD-04, spec 05)
-- **Scopo:** nessuna infiltrazione.
-- **Strumenti:** contenitore chiuso **senza elettronica né batteria**, con passacavi e cavi finti, carta assorbente dentro, spruzzatore.
-- **Passi:** montato nella posizione d'uso, spruzza per alcuni minuti dall'alto e dai lati (non getto in pressione, non immersione); apri e guarda la carta. Poi controlla dopo la prima pioggia vera.
-- **Atteso:** carta asciutta. **Nessun grado IP né durata definiti nei documenti**: metodo proposto. Il foro di scolo dei corpi sensore resta aperto.
-- **Esito:** [ ] OK [ ] NO
+- **Scopo:** nessuna infiltrazione nel contenitore della base.
+- **Strumenti:** contenitore chiuso **senza elettronica né batteria**, con cordino, 6 viti serrate, passacavi con 6 cavi (anche spezzoni), antenna o tappo SMA, sfiato e rete dello scolo montati; carta assorbente dentro, anche lungo i bordi alto e basso; spruzzatore.
+- **Passi:** 1) montalo verticale, col tetto e senza; 2) spruzza 3 minuti per lato (fronte, fianchi, sopra, dal basso in obliquo di 45°), senza getto in pressione né immersione; 3) asciuga l'esterno, apri e controlla la carta; 4) versa un cucchiaio d'acqua sul fondo interno e verifica che esca dallo scolo; 5) ricontrolla dopo la prima pioggia vera e dopo un mese.
+- **Atteso:** carta asciutta ovunque; impronta del cordino continua, anche al centro dei bordi alto e basso; l'acqua del passo 4 esce in pochi minuti. Se il centro dei bordi è bagnato o il cordino non è segnato: cordino più morbido o di diametro maggiore, poi ripeti.
+- **Esito:** [ ] OK [ ] NO — punti bagnati ______
 
 ### M-02 Montaggio su palo (SYS-06)
-- **Passi:** monta base, sensori, tetto e pannello sul palo scelto; scuoti a mano; ricontrolla dopo il primo vento forte.
-- **Atteso:** fissaggio stabile senza rotazioni, diametro da `parametri.yaml` (default 40 mm); fra tetto e coperchio almeno 15 mm. Resistenza al vento non calcolata.
+- **Passi:** 1) controlla che gli 8 dadi M5 delle staffe siano nelle sedi; 2) monta contenitore, mensola, tetto, pannello e sensori sul palo scelto; 3) serra in modo alternato finché il palo è stretto; 4) scuoti a mano ogni parte; 5) misura la distanza fra tetto e coperchio; 6) ricontrolla e riserra dopo il primo vento forte e dopo qualche settimana.
+- **Atteso:** nessuna rotazione né scorrimento; fessura fra sella e cavallotto non chiusa a zero (altrimenti il palo è più piccolo del previsto); diametro da `parametri.yaml` (default 40 mm); fra tetto e coperchio almeno 15 mm; il tetto non tocca il contenitore. Resistenza al vento non calcolata.
 - **Esito:** [ ] OK [ ] NO — diametro palo ______ mm
 
 ### M-03 Parti stampate (PRD-04)

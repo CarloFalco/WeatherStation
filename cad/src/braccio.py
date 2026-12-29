@@ -1,7 +1,7 @@
 """Braccio per C e D (collare che stringe il corpo sensore) e attacco al palo."""
 from params import PALO_D, Q
 from util import Pezzo, Voce, box, cyl, cyl_x, cyl_y, hexprism, ring, Pos, Rot
-from minuteria import acciaio
+from minuteria import acciaio, punta
 
 B, V, T = Q.braccio, Q.viteria, Q.tolleranze
 R_PALO = PALO_D / 2
@@ -62,13 +62,17 @@ def voci_braccio():
             s = cyl_x(d / 2, -SELLA_X, fine, y, z) \
                 + cyl_x(V.m5_testa_d / 2, -SELLA_X - V.m5_testa_h, -SELLA_X, y, z) \
                 + (cyl_x(V.m5_dado_d / 2, SELLA_X, SELLA_X + V.m5_dado_h, y, z) - cyl_x(d / 2, SELLA_X - 1, fine + 1, y, z))
-            v.append(acciaio(f"vite_M5x70_palo_{i}", sposta * s))
+            t = acciaio(f"vite_M5x70_palo_{i}", sposta * s)
+            t.punta = sposta * punta(d, (fine, y, z), (1, 0, 0))
+            v.append(t)
             i += 1
     y_c = B.taglio_collare / 2 + B.orecchia_collare_s
     xv, zm = B.lunghezza + RO + B.vite_collare_x, B.trave_h / 2
     s = cyl_y(V.m4_foro_passante / 2 - 0.25, -y_c, y_c - B.dado_collare_prof, x=xv, z=zm) \
         + cyl_y(V.m4_testa_d / 2, -y_c - V.m4_testa_h, -y_c, x=xv, z=zm)
-    v.append(acciaio("vite_M4x20_collare", sposta * s))
+    t = acciaio("vite_M4x20_collare", sposta * s)
+    t.punta = sposta * punta(V.m4_foro_passante - 0.5, (xv, y_c - B.dado_collare_prof, zm), (0, 1, 0))
+    v.append(t)
     return v
 
 

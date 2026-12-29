@@ -23,7 +23,7 @@ from params import Q
 import registro
 import viste
 from paralleli import bb_vicini, esecutore, processi, render_uno, rotazione_angolo
-from util import box, cyl
+from util import box, cyl, cyl_y
 
 OUT = CAD / "out"
 errori = []
@@ -84,7 +84,11 @@ def controlla_pezzi(pezzi, mesh):
         h = float(np.ptp(m.vertices[:, 2]))
         ok_v = migliore is not None and h <= vz
         dim = f"{migliore[1]:.0f}x{migliore[2]:.0f}x{h:.0f} a {migliore[0]} gradi" if migliore else "NON ENTRA"
-        esito(ok_s and ok_m and ok_v, f"{n:22s} solidi={len(solidi)} mesh_chiusa={ok_m} ingombro={dim}")
+        piatto = (m.face_normals[:, 2] < -0.999) & (m.triangles_center[:, 2] < m.bounds[0][2] + 0.05)
+        appoggio = float(m.area_faces[piatto].sum()) / 100
+        ok_a = appoggio >= Q.tolleranze.appoggio_min_cm2
+        esito(ok_s and ok_m and ok_v and ok_a,
+              f"{n:22s} solidi={len(solidi)} mesh_chiusa={ok_m} ingombro={dim} appoggio={appoggio:.1f} cm2")
 
 
 def controlla_pareti(pezzi, mesh):
@@ -130,6 +134,43 @@ def controlla_interferenze(assiemi):
                     trovate.append(f"{x.nome} / {y.nome}: {v:.1f} mm3")
         esito(not trovate, f"{n:18s} coppie verificate={coppie} interferenze={len(trovate)}")
         for t in trovate:
+            print("         " + t)
+
+
+SENZA_SBALZI = ("tetto", "fermo_pannello")
+
+
+def controlla_sbalzi(mesh):
+    print("\n[sbalzi] nessuna faccia orizzontale rivolta in basso sopra la lastra (labbri smussati)")
+    base = Q.tetto.spessore
+    for n in SENZA_SBALZI:
+        if n not in mesh:
+            continue
+        m = mesh[n]
+        giu = (m.face_normals[:, 2] < -0.9) & (m.triangles_center[:, 2] > base + 0.5)
+        area = float(m.area_faces[giu].sum()) / 100
+        # restano solo i cieli delle tacche di scolo
+        limite = 1.0 if n == "tetto" else 0.1
+        esito(area <= limite, f"{n:22s} area in sbalzo={area:.2f} cm2 (limite {limite})")
+
+
+def controlla_viti(assiemi):
+    print(f"\n[viti] almeno {Q.viteria.vite_margine_punta} mm liberi davanti alla punta di ogni vite")
+    for n, a in assiemi.items():
+        viti = [v for v in a.voci if v.punta is not None]
+        ingombri = [v.solido.bounding_box() for v in a.voci]
+        tocca = []
+        for v in viti:
+            p = v.punta.bounding_box()
+            for o, q in zip(a.voci, ingombri):
+                if o is v or not all(getattr(p.min, k) <= getattr(q.max, k) and getattr(q.min, k) <= getattr(p.max, k)
+                                     for k in "XYZ"):
+                    continue
+                x = vol_comune(v.punta, o.solido)
+                if x > 0.2:
+                    tocca.append(f"{v.nome} -> {o.nome}: {x:.1f} mm3")
+        esito(not tocca, f"{n:18s} viti controllate={len(viti)} punte che toccano={len(tocca)}")
+        for t in tocca:
             print("         " + t)
 
 
@@ -310,8 +351,10 @@ def controlla_centraggio(assiemi):
     coperchio, telaio, modulo, chip = (a.voce(n).solido for n in
                                        ("coperchio_as5600", "telaio_modulo", "modulo_as5600", "chip_as5600"))
     anelli = [a.voce(f"cusc_{q}_int").solido for q in ("alto", "basso")]
+    # il tubetto fra gli anelli si monta prima del centraggio: la dima deve attraversarlo
+    tubetto = a.voce("distanziale_anelli").solido
     fissi = [a.voce(n).solido for n in ("corpo", "collare_labirinto", "cusc_alto_est", "cusc_basso_est")]
-    ostacoli = fissi + anelli + [coperchio, telaio, chip, modulo]
+    ostacoli = fissi + anelli + [tubetto, coperchio, telaio, chip, modulo]
     perc = [Pos(0, 0, dz) * dima for dz in range(0, 81, 5)]
     v = max(sum(vol_comune(p, o) for o in ostacoli if bb_vicini(p, o)) for p in perc)
     esito(v <= TOL_VOL, f"dima infilata dall'alto fino al chip: ostruzione massima={v:.1f} mm3")
@@ -478,7 +521,56 @@ def controlla_base(assiemi):
     # 6. antenna
     ant = s("antenna_sma")
     dp, db = ant.distance_to(s("palo")), ant.distance_to(cella)
-    esito(dp >= 40 and db >= 100, f"antenna verticale sul fondo: {dp:.0f} mm dal palo, {db:.0f} mm dalla cella")
+    esito(dp >= 40 and db >= 100, f"antenna verticale sul fondo: {dp:.0f} mm dalla superficie del palo, {db:.0f} mm dalla cella")
+    parete = libero_fino_a(corpo, BS.SMA_UW, BS.VE0, BS.V0)
+    serve = parete + B.sma_rondella_h + B.sma_dado_h
+    esito(serve <= B.sma_filetto_l and abs(parete - B.sma_parete) < 0.1,
+          f"SMA: parete sotto il dado={parete:.1f} mm, filetto necessario={serve:.1f} <= {B.sma_filetto_l}")
+
+    # 7. dadi M5 delle staffe: hanno una sede, non girano, si inseriscono dalla faccia
+    V = Q.viteria
+    for i, v0 in enumerate(B.staffe_v):
+        staffa = s(f"staffa_base_{i}")
+        giri, ostr = [], 0.0
+        for k in range(4):
+            dado = s(f"dado_M5_staffa{i}_{k}")
+            c = dado.bounding_box().center()
+            ruotato = Pos(c.X, c.Y, c.Z) * Rot(0, 0, 30) * Pos(-c.X, -c.Y, -c.Z) * dado
+            giri.append(vol_comune(ruotato, staffa))
+            ostr = max(ostr, sum(vol_comune(Pos(0, 0, dz) * dado, staffa) for dz in (2, 4, 6)))
+        esito(min(giri) > 1 and ostr <= TOL_VOL,
+              f"staffa_base_{i}: 4 dadi M5 trattenuti dalla sede (ostacolo alla rotazione {min(giri):.1f} mm3), "
+              f"inseribili dalla faccia (ostruzione {ostr:.1f})")
+
+    # 8. cordino: stima della flessione del coperchio sui bordi senza viti
+    f, inerzia, luce = BS.freccia_cordino()
+    f0 = BS.freccia_cordino(False)[0]
+    pieno = B.w_coperchio - B.nervatura_w > 1 and all(vol_comune(box(u0 + 1, u1 - 1, v0 + 0.2, v1 - 0.2, B.nervatura_w + 0.2, B.w_coperchio - 0.2), coperchio)
+                >= 0.99 * (u1 - u0 - 2) * (v1 - v0 - 0.4) * (B.w_coperchio - B.nervatura_w - 0.4)
+                for u0, u1, v0, v1 in BS.nervature())
+    esito(pieno and f <= B.freccia_max,
+          f"coperchio: freccia stimata sul cordino={f:.2f} mm (senza nervature {f0:.2f}), limite {B.freccia_max}; "
+          f"luce {luce:.0f} mm, I={inerzia:.0f} mm4, carico {B.carico_cordino} N/mm (stima)")
+
+    # 9. portafusibile: accanto al polo +, si sfila dal fronte; scolo aperto a filo del fondo
+    fus = s("portafusibile_3A")
+    q = fus.bounding_box()
+    davanti = box(q.min.X, q.max.X, q.min.Y, q.max.Y, q.max.Z + 0.1, 70)
+    libero("portafusibile sostituibile dal fronte", davanti,
+           [corpo] + [v.solido for v in a.voci if v.gruppo == "scheda" or v.nome.startswith("modulo_")])
+    d = q.min.Y - cella.bounding_box().max.Y
+    esito(0 <= d <= 30, f"portafusibile sopra la cella, a {d:.0f} mm dal polo + ")
+    u, w = BS.SCOLO_UW
+    canale = cyl_y(Q.base.scolo_foro / 2 - 0.05, BS.VE0 - Q.base.scolo_collare_h - 1, BS.V0, u, w)
+    libero("scolo: canale aperto dal fondo interno all'esterno", canale, [corpo])
+
+
+def libero_fino_a(solido, uw, v0, v1):
+    """Spessore di materiale attorno a un foro verticale, partendo da v0 (faccia esterna)."""
+    u, w = uw
+    r = Q.base.sma_foro / 2 + 0.6
+    pezzo = box(u + r - 0.2, u + r, v0, v1, w - 0.1, w + 0.1) & solido
+    return max(s.bounding_box().max.Y for s in pezzo.solids()) - v0
 
 
 def main():
@@ -496,7 +588,8 @@ def main():
     print(f"  processi per rotazioni e render: {processi()}")
     solo = tuple(sys.argv[sys.argv.index("--solo") + 1].split(",")) if "--solo" in sys.argv else None
     for passo, argomenti in ((controlla_pezzi, (pezzi, mesh)), (controlla_pareti, (pezzi, mesh)),
-                             (controlla_interferenze, (assiemi,)), (controlla_rotazione, (assiemi, pool)),
+                             (controlla_interferenze, (assiemi,)), (controlla_viti, (assiemi,)), (controlla_sbalzi, (mesh,)),
+                             (controlla_rotazione, (assiemi, pool)),
                              (controlla_bilanciamento, (assiemi,)), (controlla_acqua, (assiemi,)),
                              (controlla_montaggio, (assiemi,)),
                              (controlla_centraggio, (assiemi,)), (controlla_costole, (assiemi,)), (controlla_base, (assiemi,))):

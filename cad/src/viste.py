@@ -98,7 +98,8 @@ def _mondo(voci, senza=(), solo=()):
 
 
 def _viste_base(r, v):
-    tetto = ("tetto", "fermo", "pannello", "mensola", "cavallotto", "palo", "vite_M3x8_tetto", "vite_M3x8_fermo")
+    tetto = ("tetto", "fermo", "pannello", "mensola", "cavallotto", "palo", "vite_M3x8_tetto", "vite_M3x6_fermo",
+             "vite_M5", "rondella_M5", "dado_M5")
     chiuso = ("coperchio", "vite_M3x10")
     r("base_assieme", lambda v=v: _mondo(v), -55, 18)
     r("base_assieme_retro", lambda v=v: _mondo(v), 130, 20)
@@ -114,8 +115,8 @@ def _viste_base(r, v):
                                                   if not x.nome.startswith(("coperchio", "vite_M3x10", "tetto", "mensola", "pannello", "palo",
                                                                             "cavallotto", "fermo", "vite_M3x8", "staffa")))
                                   if s is not None and s.solids()], -90, 55, 1600)
-    r("base_tetto_sopra", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x8_fermo")), -60, 45, 1100)
-    r("base_tetto_sotto", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x8_fermo")), -60, -35, 1100)
+    r("base_tetto_sopra", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x6_fermo")), -60, 45, 1100)
+    r("base_tetto_sotto", lambda v=v: _mondo(v, solo=tetto[:5] + ("vite_M3x8_tetto", "vite_M3x6_fermo")), -60, -35, 1100)
 
     def taglio(u):
         return lambda v=v: [(s, c) for s, c in ((x.solido - box(u, 400, -400, 400, -400, 400), x.colore) for x in v

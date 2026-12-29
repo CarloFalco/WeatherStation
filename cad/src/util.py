@@ -44,6 +44,12 @@ def prisma_xz(punti, y0, y1):
     return extrude(faccia, amount=y1 - y0, dir=(0, 1, 0))
 
 
+def prisma_yz(punti, x0, x1):
+    """Estrude in X un poligono definito da punti (y, z)."""
+    faccia = make_face(Polyline(*[(x0, y, z) for y, z in punti], close=True))
+    return extrude(faccia, amount=x1 - x0, dir=(1, 0, 0))
+
+
 def rivoluzione(punti):
     """Solido di rivoluzione attorno a Z da un profilo di punti (r, z)."""
     faccia = make_face(Polyline(*[(r, 0, z) for r, z in punti], close=True))
@@ -69,6 +75,7 @@ class Voce:
     densita: float
     gruppo: str = "fisso"
     stampato: bool = False
+    punta: object = None      # solido davanti alla punta di una vite: deve restare libero
 
 
 @dataclass

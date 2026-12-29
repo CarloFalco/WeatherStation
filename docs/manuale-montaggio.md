@@ -328,17 +328,45 @@ Poi prova al banco con [`collaudo.md`](collaudo.md) **prima** di chiudere il con
 
 ## Fase 9: montaggio meccanico
 
-Stampa e assembla seguendo [`../cad/STAMPA.md`](../cad/STAMPA.md): sensori, centraggio dell'AS5600, schermo, sonda, base.
+Dettagli, orientamenti di stampa, viteria completa e quote da misurare: [`../cad/STAMPA.md`](../cad/STAMPA.md). Nessun pezzo è stato ancora stampato o provato.
 
-> 🚧 **SEGNAPOSTO: contenitore base ancora in lavorazione.**
-> Quote, disposizione di moduli e portabatteria, passaggio cavi e procedura di chiusura **non sono definitivi**: `[DA COMPLETARE quando cad/ è chiuso e verificato]`.
-> Posizione di moduli, portabatteria, morsetti, scatola del pannello e prese RJ sono stimate. Nessun pezzo è stato stampato.
+### 9.0 Prima di stampare
+- [ ] Misure dell'elenco "Bloccano la stampa" in fondo a `STAMPA.md`, riportate in `cad/quote_cad.yaml` / `config/parametri.yaml`, poi `cad\check.py`.
+- [ ] `provino_stampa`: ritiro, sede del cuscinetto, inserti, cordino.
+
+### 9.1 Sensori del vento (STAMPA.md, "Montaggio" e "Centraggio AS5600")
+| Passo | Cosa | Viteria |
+|-------|------|---------|
+| 1 | Inserti nel corpo, collare incollato; solo velocità: reed e fermareed | 3 inserti M3; 2 M2.5x5 |
+| 2 | Cuscinetto alto, `distanziale_anelli`, cuscinetto basso | 2 608ZZ |
+| 3 | **Solo direzione, prima dell'albero:** centraggio AS5600 con la dima | 2 M2.5x8 dal fondo, 3 M3x8 |
+| 4 | Albero con mozzo, rondelle, dadi; magnete nel portamagnete | barra M8, dadi M8, rondella EPDM, dado cieco |
+| 5 | Banderuola (coda, naso, contrappeso) oppure magneti e coppe | M3x8; 1 M8x25 + dado |
+| 6 | Cavo nell'intaglio, coperchio, silicone | 3 M3x8 |
+
+### 9.2 Schermo del BME280 e sonda del terreno (STAMPA.md)
+Schermo: 3 inserti M4, 3 tiranti M4 con rondelle e dadi. Sonda: pressacavo PG7, due mezzi tappi, silicone.
+
+### 9.3 Base
+| Passo | Cosa (STAMPA.md, "Base stazione") | Viteria |
+|-------|------|---------|
+| 1 | Inserti in corpo e mensola | 22 inserti M3 (max 5 mm) |
+| 2 | **Dadi M5 nelle sedi delle staffe**, poi staffe sulla schiena | 8 dadi M5 autobloccanti; 4 M3x8 |
+| 3 | Reofori rifilati a 2,5 mm; scheda | 4 M3x6 |
+| 4 | Portabatteria, moduli, fascette, portafusibile sopra la cella | 2 M2.5x6, 4 M2.5x8, 2 fascette da 3,6 |
+| 5 | SMA, membrana dello sfiato, rete dello scolo | dado SMA |
+| 6 | Cavi dei sensori, J12 (interno), pannello, fili nei morsetti; passacavi, silicone | 4 M3x8; morsetti 0,5-0,6 Nm |
+| 7 | Cablaggio di potenza (fase 8) e **collaudo al banco prima di chiudere** | |
+| 8 | Cordino espanso d 3 (giunzione in basso), coperchio, serraggio in croce | 6 M3x10 |
+| 9 | Sul palo: contenitore, poi mensola e tetto | 8 M5x60; 4 M5x70, 4 dadi; 16 rondelle M5 in tutto |
+| 10 | Pannello nelle guide dall'alto, fermo avvitato da sotto il tetto | 2 M3x6; 4 M3x8 (tetto su mensola) |
 
 Da non dimenticare:
-- [ ] Reofori rifilati a 2,5 mm prima di mettere la scheda nel contenitore.
+- [ ] Cella con il polo + in alto; fusibile e batteria per ultimi, **pannello per ultimo**.
 - [ ] Antenna lontana da metallo e batteria.
 - [ ] Ansa di gocciolamento sui cavi sotto il contenitore.
-- [ ] Sul palo il pannello è orientato a sud (tetto inclinato, default 45°).
+- [ ] Sul palo il pannello è orientato a sud (tetto inclinato, default 45°); fra tetto e coperchio almeno 15 mm.
+- [ ] Dopo qualche settimana riserrare i bulloni del palo.
 
 ## Fase 10: messa in servizio sul palo
 

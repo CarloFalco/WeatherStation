@@ -21,10 +21,10 @@ Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget ene
 |--------|--------|----------|-------|
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | PASS (riverificato con la fase 3) |
 | Fase 3: PCB | pcb-engineer | `hardware/` | PASS su `cc7fc45`: gerber approvati, NON rigenerarli senza nuova verifica. L'ordine resta all'utente dopo `docs/PRIMA-DI-ORDINARE.md`. Tag dopo la chiusura della fase 2 |
-| Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | nessun difetto bloccante; da correggere la sequenza di montaggio della direzione vento (G1) |
+| Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | sequenza di montaggio G1 corretta; in verifica con la fase 4b |
 | Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | PASS, pubblicata in `v4.0.0-alpha.4` |
-| Fase 4b: CAD base | cad-engineer | `cad/` | verifica su `d9ffc6e` FAIL: B1 staffe senza sede per i dadi M5, B2 mensola del tetto che non poggia sul piatto, più G1-G6 e M1-M6; correzioni in corso. NON stampare |
-| Fase 5: manuale e collaudo | orchestratore | `docs/` | `manuale-montaggio.md` e `collaudo.md` scritti; mancano fase 9 e prove M sul contenitore definitivo, poi revisione finale |
+| Fase 4b: CAD base | cad-engineer | `cad/` | correzioni B1-B2, G1-G6, M1-M6 fatte (`check.py` 153 ok, 0 FAIL); nuova verifica indipendente in corso. NON stampare finché non è PASS |
+| Fase 5: manuale e collaudo | orchestratore | `docs/` | fase 9 del manuale e prove M-01, M-02 scritte; manca la revisione finale |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
 | Strumento | Percorso |

@@ -9,8 +9,8 @@ import yaml
 from build123d import Plane, Polyline, RectangleRounded, Solid, Vector, extrude, import_step, make_face
 
 from params import P, Q, ROOT  # noqa: E401
-from util import Assieme, Pezzo, Voce, box, cyl, cyl_x, cyl_y, prisma_xz, Pos
-from minuteria import PCB, OTTONE, acciaio, inserto
+from util import Assieme, Pezzo, Voce, box, cyl, cyl_x, cyl_y, hexprism, prisma_xz, prisma_yz, Pos, Rot
+from minuteria import PCB, OTTONE, acciaio, inserto, punta
 import braccio as BR
 
 B, T, V, TOL = Q.base, Q.tetto, Q.viteria, Q.tolleranze
@@ -49,6 +49,7 @@ GOCCIA_U = [PIASTRA_U[0] - B.goccia_oltre, PIASTRA_U[1] + B.goccia_oltre]
 PANNELLO_U = APERTURA_U[0] + B.cavo_pannello_oltre
 SMA_UW = (APERTURA_U[0] - B.sma_fuori, B.sma_w)
 SFIATO_UW = (PCB_W + B.sfiato_fuori, B.sfiato_w)
+SCOLO_UW = (U0 + B.scolo_dal_fianco, B.scolo_w)
 MODULO_U0 = U0 + B.modulo_dal_fianco
 BATTERIA_U0 = PCB_W + B.batteria_fuori
 ALTO_COPERCHIO = VE1 + SK
@@ -137,6 +138,19 @@ def _viti_batteria():
     return [(BATTERIA_U0 + du / 2, vc + s * B.porta_interasse / 2) for s in (-1, 1)]
 
 
+def _fusibile():
+    """(u0, u1, v0, v1, w0, w1) del portafusibile sopra la cella."""
+    du, dv, dw = B.fusibile_dim
+    uc = BATTERIA_U0 + B.porta_dim[0] / 2
+    w0 = W_FONDO + B.fusibile_sella_h
+    return uc - du / 2, uc + du / 2, B.fusibile_v0, B.fusibile_v0 + dv, w0, w0 + dw
+
+
+def _selle_fusibile():
+    u0, u1, v0, v1, _, _ = _fusibile()
+    return [((u0 + u1) / 2, v0 + B.fusibile_sella[1]), ((u0 + u1) / 2, v1 - B.fusibile_sella[1])]
+
+
 def corpo():
     s = tondo(UE0, UE1, VE0, VE1, B.raggio_angoli + S, W_DIETRO, W_BORDO)
     s -= tondo(U0, U1, V0, V1, B.raggio_angoli, W_FONDO, W_BORDO + 1)
@@ -148,6 +162,12 @@ def corpo():
     for u, v in _viti_staffa():
         s += cyl_w(B.colonna_d / 2, W_FONDO - 0.1, W_FONDO + B.rinforzo_h, u, v)
         s -= cyl_w(V.inserto_m3_foro / 2, W_DIETRO - 1, W_DIETRO + B.schiena_inserto_p, u, v)
+    # appoggi del portafusibile sopra la cella, con asola per la fascetta
+    for u, v in _selle_fusibile():
+        lu, lv = B.fusibile_sella
+        av, ah = B.fusibile_asola
+        s += box(u - lu / 2, u + lu / 2, v - lv / 2, v + lv / 2, W_FONDO - 0.1, W_FONDO + B.fusibile_sella_h)
+        s -= box(u - lu / 2 - 1, u + lu / 2 + 1, v - av / 2, v + av / 2, W_FONDO, W_FONDO + ah)
     # borchie del portabatteria
     for u, v in _viti_batteria():
         s += cyl_w(B.colonna_d / 2, W_FONDO - 0.1, _batteria_w()[0], u, v)
@@ -170,7 +190,7 @@ def corpo():
     # fondo: apertura passacavi, borchie degli inserti della piastra
     for u, w, _ in _viti_piastra():
         s += cyl_v(B.colonna_d / 2, V0 - 0.1, V0 + B.fondo_rinforzo, u, w)
-        s -= cyl_v(V.inserto_m3_foro / 2, VE0 - 1, VE0 + V.inserto_m3_prof, u, w)
+        s -= cyl_v(V.inserto_m3_foro / 2, VE0 - 1, VE0 + B.piastra_inserto_p, u, w)
     s -= box(APERTURA_U[0], APERTURA_U[1], VE0 - 1, V0 + 1, B.apertura_w[0], B.apertura_w[1])
     # gocciolatoio attorno alla piastra
     gu0, gu1, gw1, gs, gh = GOCCIA_U[0], GOCCIA_U[1], B.goccia_w, B.goccia_s, B.goccia_h
@@ -180,6 +200,14 @@ def corpo():
     # antenna SMA e sfiato
     au, aw = SMA_UW
     s -= cyl_v(B.sma_foro / 2, VE0 - 1, V0 + 1, au, aw)
+    s -= cyl_v(B.sma_sede_d / 2, VE0 + B.sma_parete, V0 + 1, au, aw)      # parete sottile sotto il dado
+    # scolo nel punto piu' basso: invito dentro, rete e collare paraspruzzi fuori
+    du, dw = SCOLO_UW
+    s += cyl_v(B.scolo_collare_d / 2, VE0 - B.scolo_collare_h, VE0 + 0.1, du, dw)
+    s -= cyl_v(B.scolo_rete_d / 2, VE0 - B.scolo_collare_h - 1, VE0 + B.scolo_rete_p, du, dw)
+    s -= cyl_v(B.scolo_foro / 2, VE0, V0 + 1, du, dw)
+    r0, r1 = B.scolo_foro / 2, B.scolo_svaso_d / 2
+    s -= Solid.make_cone(r0, r1 + 0.5, r1 - r0 + 0.5, Plane(origin=(du, V0 - (r1 - r0), dw), z_dir=(0, 1, 0)))
     su, sw = SFIATO_UW
     s += cyl_v(B.sfiato_d / 2, V0 - 0.1, V0 + B.sfiato_h, su, sw)
     s -= cyl_v(B.sfiato_foro / 2, VE0 - 1, V0 + B.sfiato_h + 1, su, sw)
@@ -195,7 +223,7 @@ def corpo():
             pts = [(ue - seg * 0.5, w1), (ue + seg * l, w1), (ue + seg * l, w0),
                    (ue - seg * 0.5, w0 - l - 0.5)]
             s += prisma_xz(pts, v - hw, v + hw)
-            s -= cyl_w(V.inserto_m3_foro / 2, w1 - V.inserto_m3_prof, w1 + 1, ue + seg * B.vite_orecchia, v)
+            s -= cyl_w(V.inserto_m3_foro / 2, w1 - B.orecchia_inserto_p, w1 + 1, ue + seg * B.vite_orecchia, v)
     return s
 
 
@@ -214,8 +242,14 @@ def coperchio():
     dentro = tondo(UE0 - B.gonna_gioco, UE1 + B.gonna_gioco, VE0 - 30, VE1 + B.gonna_gioco, r + B.gonna_gioco,
                    B.gonna_w0 - 1, W_COP)
     gonna = fuori - dentro - tondo(UE0, UE1, VE0, VE1, r, W_COP - 0.1, W_FRONTE + 1)
-    gonna -= box(UE0 - 30, UE1 + 30, VE0 - 40, VE0 + B.gonna_fine_v, B.gonna_w0 - 1, W_FRONTE + 1)
+    gonna -= box(UE0 - 30, UE1 + 30, VE0 - 40, VE0, B.gonna_w0 - 1, W_FRONTE + 1)
+    # i fianchi finiscono dove inizia il raccordo: niente alette libere agli angoli in basso
+    gonna -= box(UE0 - 30, UE0 - 0.01, VE0 - 1, VE0 + r, B.gonna_w0 - 1, W_FRONTE + 1)
+    gonna -= box(UE1 + 0.01, UE1 + 30, VE0 - 1, VE0 + r, B.gonna_w0 - 1, W_FRONTE + 1)
     s += gonna
+    # nervature sui due bordi senza viti: tengono premuto il cordino
+    for u0, u1, v0, v1 in nervature():
+        s += box(u0, u1, v0, v1, B.nervatura_w, W_COP + 0.1)
     # orecchie con foro, smussate verso il fronte (il coperchio si stampa a faccia in giù)
     for seg, ue in ((-1, UE0), (1, UE1)):
         for v in ORECCHIE_V:
@@ -231,6 +265,25 @@ def coperchio():
     return s
 
 
+def nervature():
+    g, t = B.nervatura_gioco, B.nervatura_s
+    a, b = U0 + B.nervatura_margine_u, U1 - B.nervatura_margine_u
+    basso = V0 + B.nervatura_basso_dy
+    return [(a, b, V1 - g - t, V1 - g), (B.nervatura_basso_u0, b, basso, basso + t)]
+
+
+def freccia_cordino(nervata=True):
+    """Stima a trave appoggiata fra le viti d'angolo: (freccia mm, momento d'inerzia mm4, luce mm)."""
+    sezione = [(B.striscia_piatto, W_COP, W_FRONTE), (S, W_BORDO, W_COP)]      # (spessore in v, w0, w1)
+    if nervata:
+        sezione.append((B.nervatura_s, B.nervatura_w, W_COP))
+    area = [b * (w1 - w0) for b, w0, w1 in sezione]
+    wg = sum(a * (w0 + w1) / 2 for a, (_, w0, w1) in zip(area, sezione)) / sum(area)
+    i = sum(b * (w1 - w0) ** 3 / 12 + a * ((w0 + w1) / 2 - wg) ** 2 for a, (b, w0, w1) in zip(area, sezione))
+    luce = UE1 - UE0 + 2 * B.vite_orecchia
+    return 5 * B.carico_cordino * luce ** 4 / (384 * B.modulo_asa * i), i, luce
+
+
 def piastra(meta):
     """Metà del passacavi: meta=0 posteriore, 1 anteriore. Si chiude attorno ai cavi."""
     w0, w1 = B.piastra_w
@@ -239,7 +292,11 @@ def piastra(meta):
     v0, v1 = VE0 - B.piastra_s, VE0
     s = box(PIASTRA_U[0], PIASTRA_U[1], v0, v1, z0, z1)
     for u in (j["asse_x"] for j in JACK_FUORI):
-        s -= cyl_v((B.cavo_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, u, wm)
+        if B.cavo_forma == "piatto":
+            lu, lw = (x - B.cavo_schiaccia for x in B.cavo_piatto)
+            s -= box(u - lu / 2, u + lu / 2, v0 - 1, v1 + 1, wm - lw / 2, wm + lw / 2)
+        else:
+            s -= cyl_v((B.cavo_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, u, wm)
     s -= cyl_v((B.cavo_pannello_d - B.cavo_schiaccia) / 2, v0 - 1, v1 + 1, PANNELLO_U, wm)
     for u, w, i in _viti_piastra():
         if i == meta:
@@ -264,10 +321,49 @@ def staffa_base():
     w0 = W_DIETRO - B.staffa_s
     s += box(STAFFA_PIASTRA_U[0], STAFFA_PIASTRA_U[1], 0, Q.braccio.sella_h, w0, W_DIETRO) \
         - cyl_v(BR.R_PALO + TOL.accoppiamento, -1, Q.braccio.sella_h + 1, ASSE_PALO_U, ASSE_PALO_W)
+    # sedi esagonali dei dadi M5 sulla faccia contro il contenitore (dadi prima di avvitare la staffa)
+    for y in (-BR.VITE_Y, BR.VITE_Y):
+        for z in BR.VITI_Z:
+            s -= in_palo(trappola_m5(y, z), 0)
     for u in STAFFA_VITI_U:
         s -= cyl_w(V.m3_foro_passante / 2, w0 - 1, W_DIETRO + 1, u, B.sella_vite_v)
         s -= cyl_w(V.m3_testa_d / 2 + 0.4, w0 - 1, w0 + B.staffa_lamatura, u, B.sella_vite_v)
     return s
+
+
+def _esagono_x(af, x0, x1, y, z):
+    """Prisma esagonale con asse X (coordinate della sella)."""
+    return Pos(x0, y, z) * Rot(0, 90, 0) * hexprism(af, 0, x1 - x0)
+
+
+def trappola_m5(y, z):
+    return _esagono_x(V.m5_dado_ch + V.m5_trappola_gioco, BR.SELLA_X - V.m5_trappola_p, BR.SELLA_X + 1, y, z)
+
+
+def viteria_palo(v0, nome, incassato):
+    """M5 con rondella e dado autobloccante per una sella. incassato: dado nella sede, vite corta."""
+    out = []
+    g = V.m5_foro_passante - 0.5
+    rh, rd = V.m5_rondella_h, V.m5_rondella_d / 2
+    lung = V.m5_vite_base_l if incassato else V.m5_vite_libera_l
+    xs = -BR.SELLA_X - rh                                   # sotto testa, oltre la rondella
+    xd = BR.SELLA_X - V.m5_trappola_p if incassato else BR.SELLA_X + rh
+    k = 0
+    for y in (-BR.VITE_Y, BR.VITE_Y):
+        for z in BR.VITI_Z:
+            gambo = cyl_x(g / 2, xs, xs + lung, y, z) + cyl_x(V.m5_testa_d / 2, xs - V.m5_testa_h, xs, y, z)
+            v = acciaio(f"vite_M5x{lung}_{nome}_{k}", in_palo(gambo, v0))
+            v.punta = in_palo(punta(g, (xs + lung, y, z), (1, 0, 0)), v0)
+            out.append(v)
+            out.append(acciaio(f"rondella_M5_{nome}_{k}", in_palo(cyl_x(rd, xs, -BR.SELLA_X, y, z)
+                                                               - cyl_x(g / 2, xs - 1, 0, y, z), v0)))
+            dado = _esagono_x(V.m5_dado_ch, xd, xd + V.m5_dado_alt, y, z) - cyl_x(g / 2, xd - 1, xd + 9, y, z)
+            out.append(acciaio(f"dado_M5_{nome}_{k}", in_palo(dado, v0)))
+            if not incassato:
+                out.append(acciaio(f"rondella_M5_dado_{nome}_{k}",
+                                   in_palo(cyl_x(rd, BR.SELLA_X, xd, y, z) - cyl_x(g / 2, BR.SELLA_X - 1, xd + 1, y, z), v0)))
+            k += 1
+    return out
 
 
 # ------------------------------------------------------------------ tetto
@@ -286,15 +382,28 @@ def tetto():
     hx, y0, y1 = _pannello_yx()
     sp = P["pannello"]["spessore_mm"]
     s = box(-T.larghezza / 2, T.larghezza / 2, -T.lunghezza, 0, 0, T.spessore)
-    z0, z1, z2 = T.spessore - 0.1, T.spessore + sp + T.gioco, T.spessore + sp + T.gioco + T.labbro_s
+    z0 = T.spessore - 0.1
+    pt = T.spessore + sp                        # faccia superiore del pannello
+    zt, z2 = pt + T.labbro, pt + T.labbro + T.labbro_s
     xi = hx + T.gioco
+    fine = y0 - T.gioco - T.guida_s
     for seg in (-1, 1):
+        # guida: parete + labbro col sotto a 45 gradi (si stampa senza supporti)
+        profilo = [(seg * (xi + T.guida_s), z0), (seg * xi, z0), (seg * xi, pt)]
+        s += prisma_xz(profilo + [(seg * (xi + T.guida_s), pt)], fine, 0)
+        labbro = [(seg * (xi + T.guida_s), pt - 0.01), (seg * xi, pt - 0.01), (seg * (xi - T.labbro), zt),
+                  (seg * (xi - T.labbro), z2), (seg * (xi + T.guida_s), z2)]
+        s += prisma_xz(labbro, fine, -T.pannello_s0)
         s += box(min(seg * xi, seg * (xi + T.guida_s)), max(seg * xi, seg * (xi + T.guida_s)),
-                 y0 - T.gioco - T.guida_s, 0, z0, z2)
-        s += box(min(seg * (xi - T.labbro), seg * xi), max(seg * (xi - T.labbro), seg * xi),
-                 y0 - T.gioco - T.guida_s, -T.pannello_s0, z1, z2)
-    s += box(-xi - T.guida_s, xi + T.guida_s, y0 - T.gioco - T.guida_s, y0 - T.gioco, z0, z2)
-    s += box(-xi, xi, y0 - T.gioco, y0 - T.gioco + T.labbro, z1, z2)
+                 -T.pannello_s0 - 0.01, 0, pt - 0.01, z2)
+    yi = y0 - T.gioco                           # faccia interna del fermo basso
+    fermo = [(fine, z0), (yi, z0), (yi, pt), (yi + T.labbro, zt), (yi + T.labbro, z2), (fine, z2)]
+    s += prisma_yz(fermo, -xi, xi)
+    s += box(-xi - T.guida_s, xi + T.guida_s, fine, yi, z0, z2)
+    # tacche di scolo nel fermo basso, sotto il pannello
+    for k in range(T.scolo_n):
+        x = -hx + (k + 0.5) * 2 * hx / T.scolo_n
+        s -= box(x - T.scolo_w / 2, x + T.scolo_w / 2, fine - 1, yi + 0.01, T.spessore, T.spessore + T.scolo_h)
     # passaggio del cavo del pannello (sotto il pannello)
     s -= box(-T.asola_x, T.asola_x, -T.asola_s[1], -T.asola_s[0], -1, T.spessore + 1)
     for x, y in _viti_tetto():
@@ -310,11 +419,15 @@ def fermo_pannello():
     """Traversa di chiusura in alto, avvitata da SOTTO il tetto."""
     hx, _, _ = _pannello_yx()
     sp = P["pannello"]["spessore_mm"]
-    z0, z1, z2 = T.spessore, T.spessore + sp + T.gioco, T.spessore + sp + T.gioco + T.labbro_s
+    z0 = T.spessore
+    pt = T.spessore + sp
+    zt, z2 = pt + T.labbro, pt + T.labbro + T.labbro_s
     x = hx - T.fermo_gioco_x
-    s = box(-x, x, -T.pannello_s0 + T.gioco, -T.fermo_top, z0, z2)
+    yf = -T.pannello_s0 + T.gioco               # faccia del fermo verso il pannello
+    s = box(-x, x, yf, -T.fermo_top, z0, z2)
     xl = hx + T.gioco - T.labbro - T.fermo_gioco_x      # il labbro passa fra i labbri delle guide
-    s += box(-xl, xl, -T.pannello_s0 - T.labbro, -T.pannello_s0 + T.gioco, z1, z2)
+    labbro = [(yf + 0.01, pt), (yf - T.labbro, zt), (yf - T.labbro, z2), (yf + 0.01, z2)]
+    s += prisma_yz(labbro, -xl, xl)
     for xf in T.fermo_x:
         s -= cyl(V.m3_foro_pilota / 2, z0 - 1, z0 + T.fermo_pilota_p, xf, -T.fermo_s)
     return s
@@ -333,7 +446,7 @@ def mensola_tetto():
     palo = cyl_v(BR.R_PALO + TOL.accoppiamento, MENSOLA_V - 1, TETTO_V, ASSE_PALO_U, ASSE_PALO_W)
     rampa = nel_tetto(box(-T.mensola_w / 2, T.mensola_w / 2, -T.rampa_s[1], -T.rampa_s[0], -T.rampa_n, 0))
     for x, y in _viti_tetto():
-        rampa -= nel_tetto(cyl(V.inserto_m3_foro / 2, -V.inserto_m3_prof, 1, x, y))
+        rampa -= nel_tetto(cyl(V.inserto_m3_foro / 2, -T.rampa_inserto_p, 1, x, y))
 
     # profilo dei fianchi nel piano (w, v): sotto la faccia inferiore della rampa
     a = math.radians(T.inclinazione)
@@ -351,6 +464,12 @@ def mensola_tetto():
         s += extrude(faccia, amount=T.fianco_s, dir=(1, 0, 0))
     schiena = box(ux0, ux1, MENSOLA_V, v_alt, wp, wd) - palo
     s += schiena + rampa
+    # la punta della rampa scenderebbe sotto la base: taglio a filo, cosi' poggia su una faccia
+    s -= box(ux0 - 1, ux1 + 1, MENSOLA_V - 30, MENSOLA_V, wp - 1, w_bas + 40)
+    # la piastra richiude i fori della sella: si riaprono passanti
+    for y in (-BR.VITE_Y, BR.VITE_Y):
+        for z in BR.VITI_Z:
+            s -= in_palo(cyl_x(V.m5_foro_passante / 2, 0, BR.SELLA_X + 1, y, z), MENSOLA_V)
     return s
 
 
@@ -454,30 +573,33 @@ def percorsi_cavi():
     ub, wc = BATTERIA_U0 + B.porta_dim[0] / 2, _batteria_w()[1]
     w_in = B.morsetti_ingresso_w
 
-    def al_morsetto(n, partenza, livello, w):
+    def al_morsetto(n, partenza, livello, w, corsia=cu):
         """Coppia di fili che sale nella corsia, corre oltre il bordo alto ed entra nel morsetto n da +v."""
         m = MORSETTI[n]
         u, faccia = (m["x_vite_1"] + m["x_vite_2"]) / 2, m["ingombro"][3]
         v = h + B.corsa_alta + livello
-        return partenza + [(cu, v, w), (u, v, w), (u, faccia + 4, w_in), (u, faccia, w_in)]
+        return partenza + [(corsia, v, w), (u, v, w), (u, faccia + 4, w_in), (u, faccia, w_in)]
 
     # nome del morsetto (meccanica.yaml) -> (parte di partenza, punti fino alla corsia, livello, w)
     fili = {
-        "J19": ("pannello", [(PANNELLO_U, fine, B.cavo_w), (PANNELLO_U, V0 + 5, B.cavo_w), (cu, V0 + 10, 19)], 0, 19),
+        "J19": ("pannello", [(PANNELLO_U, fine, B.cavo_w), (PANNELLO_U, V0 + 12, B.cavo_w), (cu, V0 + 16, 19)], 0, 19),
         "J20": ("ina3221", [(mod["ina3221"][2], v_ina - 10, 2), (cu, v_ina - 10, 2)], 1.5, 2),
         "J21": ("caricatore", [(mod["caricatore"][2], v_car - 8, 2), (cu, v_car - 8, 6)], 3, 6),
         "J22": ("caricatore", [(mod["caricatore"][2], v_car + 8, 2), (cu, v_car + 8, 10)], 4.5, 10),
         "J23": ("ina3221", [(mod["ina3221"][2], v_ina, 6), (cu, v_ina, 14)], 6, 14),
-        "J24": ("batteria", [(ub, B.batteria_v0 + 2, wc), (ub, basso, -3), (cu, basso, -3), (cu, basso + 6, 15)], 7.5, 17),
+        "J24": ("batteria", [(ub, _fusibile()[3], 3), (ub, _fusibile()[3] + 6, 3), (ub, _fusibile()[3] + 8, 17)], 7.5, 17),
         "J25": ("ina3221", [(mod["ina3221"][2], v_ina + 10, 6), (cu, v_ina + 10, 21)], 9, 18),
     }
     for n, m in enumerate(MORSETTI):
         da, partenza, livello, w = fili[m["nome"]]
         arriva = [f"morsetti_{n}"]
         arriva += {"ina3221": ["modulo_ina3221"], "caricatore": ["modulo_caricatore"],
-                   "batteria": ["portabatteria", "cella_18650"], "pannello": []}[da]
+                   "batteria": ["portafusibile_3A"], "pannello": []}[da]
         out[f"cavo_{m['nome']}_{da}"] = (B.cavo_potenza_d - (B.cavo_schiaccia if da == "pannello" else 0),
-                                         al_morsetto(n, partenza, livello, w), arriva)
+                                         al_morsetto(n, partenza, livello, w, ub if da == "batteria" else cu), arriva)
+    uf0, uf1, vf0 = _fusibile()[:3]
+    out["cavo_cella_fusibile"] = (B.cavo_potenza_d, [(ub, B.batteria_v0 + B.porta_dim[1] - 1, wc), (ub, vf0 - 1, 3), (ub, vf0, 3)],
+                                  ["portabatteria", "cella_18650", "portafusibile_3A"])
     j = JACK_INTERNO
     u, w = j["asse_x"], B.cavo_interno_w
     out[f"cavo_{j['nome']}"] = (B.cavo_d, [(u, -B.plug_fuori, B.cavo_w), (u, -28, B.cavo_w), (u, -34, w), (cu, -34, w),
@@ -486,7 +608,7 @@ def percorsi_cavi():
     lu, lv = _lora_uv()
     su, sw = SMA_UW
     out["cavo_antenna"] = (B.cavo_antenna_d, [(lu, lv + 14, 16), (-4, lv + 22, 20), (-20, lv + 18, 20), (su, lv, 21),
-                                              (su, V0 + 12, 18), (su, V0 + 2.5, sw)], ["modulo_lora", "antenna_sma"])
+                                              (su, V0 + 12, 18), (su, VE0 + B.sma_parete + B.sma_dado_h, sw)], ["modulo_lora", "antenna_sma"])
     return out
 
 
@@ -505,17 +627,40 @@ def voci_interne():
     for u, vv in _viti_batteria():
         porta -= cyl_w(V.m25_foro_passante / 2, w0 - 1, wc, u, vv)
         porta -= cyl_w(V.m25_testa_d / 2 + 0.3, w0 + B.porta_fondo - V.m25_testa_h - 0.3, wc, u, vv)
+    v.append(Voce("portafusibile_3A", box(*_fusibile()), (200, 50, 50), 1.2, "comprato"))
     v.append(Voce("portabatteria", porta, (50, 50, 55), 1.2, "comprato"))
     v.append(Voce("cella_18650", cyl_v(B.cella_d / 2, vb + (dv - B.cella_l) / 2, vb + (dv + B.cella_l) / 2,
                                        ub + du / 2, wc), (60, 140, 200), 2.5, "comprato"))
     au, aw = SMA_UW
+    vd = VE0 + B.sma_parete
     ant = cyl_v(B.antenna_d / 2, VE0 - B.antenna_l, VE0 - 0.05, au, aw) + \
-        cyl_v(B.sma_foro / 2 - 0.05, VE0 - 0.1, V0, au, aw) + cyl_v(B.sma_dado_d / 2, V0, V0 + B.sma_dado_h, au, aw)
+        cyl_v(B.sma_foro / 2 - 0.05, VE0 - 0.1, vd, au, aw) + cyl_v(B.sma_dado_d / 2, vd, vd + B.sma_dado_h, au, aw)
     v.append(Voce("antenna_sma", ant, (25, 25, 25), 1.5, "comprato"))
     for j in JACK:
         v.append(Voce(f"spina_{j['nome']}", spina_rj(j), (200, 200, 180), 1.2, "comprato"))
+    piatti = {f"cavo_{j['nome']}": j["asse_x"] for j in JACK_FUORI} if B.cavo_forma == "piatto" else {}
     for nome, (d, pts, _) in percorsi_cavi().items():
-        v.append(Voce(nome, tubo(pts, d), (30, 30, 30), 1.5, "cavo"))
+        if nome in piatti:
+            lu, lw = (x - B.cavo_schiaccia for x in B.cavo_piatto)
+            u = piatti[nome]
+            solido = box(u - lu / 2, u + lu / 2, pts[-1][1], pts[0][1], B.cavo_w - lw / 2, B.cavo_w + lw / 2)
+        else:
+            solido = tubo(pts, d)
+        v.append(Voce(nome, solido, (30, 30, 30), 1.5, "cavo"))
+    return v
+
+
+def _vite(nome, asse, pos, sotto, verso, lung, d, dt, ht):
+    """Vite lungo u/v/w (asse 0/1/2): testa dal lato opposto al verso, punta a sotto + verso*lung."""
+    cil = (cyl_u, cyl_v, cyl_w)[asse]
+    a, b = sorted((sotto, sotto - verso * ht))
+    c, e = sorted((sotto, sotto + verso * lung))
+    v = acciaio(nome, cil(dt / 2, a, b, *pos) + cil(d / 2, c, e, *pos))
+    p = list(pos)
+    p.insert(asse, sotto + verso * lung)
+    dire = [0, 0, 0]
+    dire[asse] = verso
+    v.punta = punta(d, tuple(p), tuple(dire))
     return v
 
 
@@ -526,33 +671,29 @@ def voci_viteria():
         zp = MEC["scheda"]["z"][0]
         v.append(inserto(f"inserto_pcb_{i}", V.inserto_m3_foro, V.inserto_m3_l, u, vv, zp - V.inserto_m3_l,
                          V.m3_foro_pilota))
-        v.append(acciaio(f"vite_M3x6_pcb_{i}", cyl_w(V.m3_testa_d / 2, zt, zt + V.m3_testa_h, u, vv)
-                         + cyl_w(V.m3_foro_pilota / 2, zt - B.vite_pcb_l, zt, u, vv)))
+        v.append(_vite(f"vite_M3x6_pcb_{i}", 2, (u, vv), zt, -1, B.vite_pcb_l, V.m3_foro_pilota, V.m3_testa_d, V.m3_testa_h))
     for i, (u, vv) in enumerate(_viti_staffa()):
         wt = W_DIETRO - B.staffa_s + B.staffa_lamatura
-        v.append(acciaio(f"vite_M3x8_palo_{i}", cyl_w(V.m3_testa_d / 2, wt - V.m3_testa_h, wt, u, vv)
-                         + cyl_w(V.m3_foro_pilota / 2, wt, wt + V.m3_vite_l, u, vv)))
+        v.append(_vite(f"vite_M3x8_palo_{i}", 2, (u, vv), wt, 1, V.m3_vite_l, V.m3_foro_pilota, V.m3_testa_d, V.m3_testa_h))
     for seg, ue in ((-1, UE0), (1, UE1)):
         for k, vv in enumerate(ORECCHIE_V):
             u = ue + seg * B.vite_orecchia
             wt = B.orecchia_top + B.orecchia_luce + B.linguetta_s
-            v.append(acciaio(f"vite_M3x10_coperchio_{'sd'[seg > 0]}{k}",
-                             cyl_w(V.m3_testa_d / 2, wt, wt + V.m3_testa_h, u, vv)
-                             + cyl_w(V.m3_foro_pilota / 2, wt - B.vite_coperchio_l, wt, u, vv)))
+            v.append(_vite(f"vite_M3x10_coperchio_{'sd'[seg > 0]}{k}", 2, (u, vv), wt, -1, B.vite_coperchio_l,
+                           V.m3_foro_pilota, V.m3_testa_d, V.m3_testa_h))
     for i, (u, w, _) in enumerate(_viti_piastra()):
         vt = VE0 - B.piastra_s + B.piastra_lamatura
-        v.append(acciaio(f"vite_M3x8_piastra_{i}", cyl_v(V.m3_testa_d / 2, vt - V.m3_testa_h, vt, u, w)
-                         + cyl_v(V.m3_foro_pilota / 2, vt, vt + V.m3_vite_l, u, w)))
+        v.append(_vite(f"vite_M3x8_piastra_{i}", 1, (u, w), vt, 1, V.m3_vite_l, V.m3_foro_pilota, V.m3_testa_d, V.m3_testa_h))
     w0 = _batteria_w()[0]
     for i, (u, vv) in enumerate(_viti_batteria()):
         zt = w0 + B.porta_fondo - V.m25_testa_h - 0.3
-        v.append(acciaio(f"vite_M2.5_batteria_{i}", cyl_w(V.m25_testa_d / 2, zt, zt + V.m25_testa_h, u, vv)
-                         + cyl_w(V.m25_foro_pilota / 2, zt - B.vite_batteria_l, zt, u, vv)))
+        v.append(_vite(f"vite_M2.5_batteria_{i}", 2, (u, vv), zt, -1, B.vite_batteria_l, V.m25_foro_pilota,
+                       V.m25_testa_d, V.m25_testa_h))
     for m in _moduli():
         for i, (u, vv) in enumerate(_colonne_modulo(m)):
             zt = _w_modulo() + m[5] + B.fascetta_s
-            v.append(acciaio(f"vite_M2.5_fascetta_{m[0]}_{i}", cyl_w(V.m25_testa_d / 2, zt, zt + V.m25_testa_h, u, vv)
-                             + cyl_w(V.m25_foro_pilota / 2, zt - B.vite_fascetta_l, zt, u, vv)))
+            v.append(_vite(f"vite_M2.5_fascetta_{m[0]}_{i}", 2, (u, vv), zt, -1, B.vite_fascetta_l, V.m25_foro_pilota,
+                           V.m25_testa_d, V.m25_testa_h))
     return v
 
 
@@ -569,15 +710,33 @@ def voci_esterne():
     v.append(Voce("pannello", nel_tetto(pannello()), (40, 50, 90), 2.5, "comprato"))
     for i, (x, y) in enumerate(_viti_tetto()):
         z = T.spessore - T.lamatura
-        v.append(acciaio(f"vite_M3x8_tetto_{i}", nel_tetto(cyl(V.m3_testa_d / 2, z, z + V.m3_testa_bassa_h, x, y)
-                                                          + cyl(V.m3_foro_pilota / 2, z - V.m3_vite_l, z, x, y))))
+        t = acciaio(f"vite_M3x8_tetto_{i}", nel_tetto(cyl(V.m3_testa_d / 2, z, z + V.m3_testa_bassa_h, x, y)
+                                                     + cyl(V.m3_foro_pilota / 2, z - V.m3_vite_l, z, x, y)))
+        t.punta = nel_tetto(punta(V.m3_foro_pilota, (x, y, z - V.m3_vite_l), (0, 0, -1)))
+        v.append(t)
     for i, x in enumerate(T.fermo_x):
         z = T.fermo_lamatura
-        v.append(acciaio(f"vite_M3x8_fermo_{i}", nel_tetto(cyl(V.m3_testa_d / 2, z - V.m3_testa_h, z, x, -T.fermo_s)
-                                                          + cyl(V.m3_foro_pilota / 2, z, z + T.vite_fermo_l, x, -T.fermo_s))))
+        t = acciaio(f"vite_M3x6_fermo_{i}", nel_tetto(cyl(V.m3_testa_d / 2, z - V.m3_testa_h, z, x, -T.fermo_s)
+                                                     + cyl(V.m3_foro_pilota / 2, z, z + T.vite_fermo_l, x, -T.fermo_s)))
+        t.punta = nel_tetto(punta(V.m3_foro_pilota, (x, -T.fermo_s, z + T.vite_fermo_l), (0, 0, 1)))
+        v.append(t)
+    for i, v0 in enumerate(B.staffe_v):
+        v += viteria_palo(v0, f"staffa{i}", True)
+    v += viteria_palo(MENSOLA_V, "mensola", False)
     v.append(Voce("palo", cyl_v(BR.R_PALO, PALO_V[0], PALO_V[1], ASSE_PALO_U, ASSE_PALO_W), (160, 160, 150), 2.7,
                   "comprato"))
     return v
+
+
+def provino():
+    """Da stampare per primo: sede 608, fori, gola del cordino e una quota di 150 mm per il ritiro."""
+    s = box(0, 150, 0, 30, 0, 9)
+    s -= cyl_w((Q.cuscinetto.d_est + TOL.sede_cuscinetto) / 2, 9 - Q.cuscinetto.b, 10, 16, 15)
+    for x, d, p in ((36, V.inserto_m3_foro, 6), (48, V.inserto_m4_foro, 7), (60, V.m3_foro_pilota, 6),
+                    (70, V.m25_foro_pilota, 6), (80, V.m3_foro_passante, 9)):
+        s -= cyl_w(d / 2, 9 - p, 10, x, 15)
+    s -= box(92, 142, 15 - B.gola_w / 2, 15 + B.gola_w / 2, 9 - B.gola_p, 10)
+    return s
 
 
 def costruisci():
@@ -592,7 +751,8 @@ def costruisci():
             Voce("fascetta_caricatore", fc, (240, 170, 60), ASA, stampato=True),
             Voce("fascetta_ina3221", fi, (240, 170, 60), ASA, stampato=True)]
     voci += voci_scheda() + voci_morsetti() + voci_interne() + voci_viteria() + voci_esterne()
-    pezzi = [Pezzo("base_corpo", c, 1),
+    pezzi = [Pezzo("provino_stampa", provino(), 1),
+             Pezzo("base_corpo", c, 1),
              Pezzo("base_coperchio", cp, 1, "ASA", (180, 0, 0)),
              Pezzo("passacavi_posteriore", pa, 1, "ASA", (90, 0, 0)),
              Pezzo("passacavi_anteriore", pb, 1, "ASA", (90, 0, 0)),

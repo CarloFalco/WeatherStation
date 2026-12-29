@@ -1,4 +1,6 @@
 """Ingombri dei componenti comprati (solo per assiemi e controlli, non si stampano)."""
+from build123d import Plane, Solid
+
 from params import Q
 from util import Voce, cyl, cyl_x, cyl_y, hexprism, ring
 
@@ -38,6 +40,13 @@ def rondella(nome, ri, re, z0, h, x=0, y=0, gruppo="rotante"):
     return acciaio(nome, ring(ri, re, z0, z0 + h, x, y), gruppo)
 
 
+def punta(d, estremo, verso):
+    """Cilindro di lunghezza pari al margine richiesto, oltre l'estremo della vite."""
+    m = Q.viteria.vite_margine_punta
+    piano = Plane(origin=estremo, z_dir=verso)
+    return Solid.make_cylinder(d * 0.49, m, piano)
+
+
 def vite_z(nome, d_gambo, d_testa, h_testa, x, y, z_sotto_testa, lung, su=True, gruppo="fisso"):
     """Vite verticale. su=True: punta verso +Z (testa sotto); altrimenti testa sopra."""
     if su:
@@ -46,7 +55,10 @@ def vite_z(nome, d_gambo, d_testa, h_testa, x, y, z_sotto_testa, lung, su=True, 
     else:
         s = cyl(d_testa / 2, z_sotto_testa, z_sotto_testa + h_testa, x, y) + \
             cyl(d_gambo / 2, z_sotto_testa - lung, z_sotto_testa, x, y)
-    return acciaio(nome, s, gruppo)
+    v = acciaio(nome, s, gruppo)
+    z = z_sotto_testa + lung if su else z_sotto_testa - lung
+    v.punta = punta(d_gambo, (x, y, z), (0, 0, 1 if su else -1))
+    return v
 
 
 def inserto(nome, d_foro, prof, x, y, z0, d_int):
