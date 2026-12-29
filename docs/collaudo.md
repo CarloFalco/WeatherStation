@@ -202,7 +202,7 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
 
 ### P-01 Segni al buio
 - **Passi:** pannello coperto o scollegato; leggi due frame.
-- **Atteso:** `ipan` circa 0; `iload` > 0; `ibat` < 0, circa -`iload`; `vp` = 0.
+- **Atteso:** `ipan` circa 0; `iload` > 0; `ibat` < 0, circa -`iload`; `vp` fra 0 e 0,4 V (errore dell'ADC).
 - **Esito:** [ ] OK [ ] NO — `ipan` ____ `iload` ____ `ibat` ____ `vp` ____
 
 ### P-02 Carica al sole
