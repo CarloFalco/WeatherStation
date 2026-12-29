@@ -1,6 +1,6 @@
 # Stato del progetto
 
-Ultimo aggiornamento: 2026-12-29 — fase 0 chiusa (`v4.0.0-alpha.1`); fasi 1 e 3 PASS; fasi 2 e 4 in chiusura; fase 5 iniziata.
+Ultimo aggiornamento: 2026-12-29 — scheda in riprogettazione (D-044...D-051): schema PASS, PCB in corso, CAD sospeso dall'utente.
 
 ## Fase 0 (chiusa)
 Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget energetico preliminare (tag `v4.0.0-alpha.1`). Per le fasi successive vedi "Lavori in parallelo".
@@ -19,12 +19,12 @@ Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget ene
 ## Lavori in parallelo (se la sessione si interrompe: controllare i file non committati e riprendere)
 | Lavoro | Agente | Cartella | Stato |
 |--------|--------|----------|-------|
-| Fase 1: schema elettrico | pcb-engineer | `hardware/` | corretto dopo il FAIL di `46ac6da` (G1, G2, M1-M5) e completato con D-047, D-048, D-049, D-051; ERC 0, netlist 809 controlli, 184 simulazioni. Nuova verifica indipendente in corso; dopo il PASS parte il PCB |
-| Fase 3: PCB | pcb-engineer | `hardware/` | da rifare dopo il PASS dello schema. `.kicad_pcb`, gerber, STEP e `meccanica.yaml` sono della VECCHIA scheda: NON ordinare |
+| Fase 1: schema elettrico | pcb-engineer | `hardware/` | PASS su `e40a06c` (caricatore, protezioni, blocco gelo, RFM95W sul PCB) |
+| Fase 3: PCB | pcb-engineer | `hardware/` | nuovo PCB rev 3.0 in corso. Finché non è verificato, `.kicad_pcb`, gerber, STEP e `meccanica.yaml` nel repository sono della VECCHIA scheda: NON ordinare |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | SOSPESA dall'utente (D-046); nessun rilievo aperto sui pezzi, manca il foro di estrazione nel provino (N7) |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | adattata a D-045, `check.py` verde (135 test native); manca la verifica indipendente. Da allineare allo schema definitivo: `VPAN_DIVIDER` in `pins.h` (11,0 provvisorio) e voci di riposo del budget (CN3791, protezione cella, BAV99) |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | adattata a D-045, `check.py` verde; budget in allineamento allo schema definitivo; poi verifica indipendente |
 | Fase 4b: CAD base | cad-engineer | `cad/` | SOSPESA dall'utente (D-046). In `cad/` ci sono modifiche N1-N8 incomplete e NON committate: non cancellarle. Il check nuovo sul ristagno (N2) non rileva il difetto iniettato. Contenitore da rifare sulla nuova scheda. NON stampare la base |
-| Fase 5: manuale e collaudo | orchestratore | `docs/` | fase 9 del manuale e prove M-01, M-02 scritte; manca la revisione finale |
+| Fase 5: manuale e collaudo | orchestratore | `docs/` | guide riscritte per la nuova scheda; correzioni C1-C8 alle prove al banco in corso; mancano le posizioni sul PCB e il contenitore nuovo |
 
 ## Ambiente (Windows, strumenti fuori dal PATH)
 | Strumento | Percorso |
