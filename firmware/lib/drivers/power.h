@@ -24,6 +24,8 @@ public:
     void on();
     /// Start I2C at 400 kHz.
     bool beginBus();
+    /// True between beginBus() and off().
+    bool busOpen() const { return bus_open_; }
     /// Close I2C, turn SDA/SCL into inputs without pull-ups, then switch the rail off.
     void off();
     /// Latch SENS_EN low for deep sleep (the external 100k pull-down stays mandatory, D-009).

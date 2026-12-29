@@ -34,10 +34,13 @@ firmware/
 - Batteria < 3,3 V: niente trasmissione, sonno di 1 h.
 - Watchdog sull'intero ciclo; qualunque errore porta comunque al deep sleep.
 - Scadenza software del ciclo (15-20 s con la configurazione di default); il watchdog interviene 10 s dopo.
-- Guasti ripetuti (D-033): la fase in corso è salvata in RTC. Dopo un blocco la fase colpevole si salta per 6 cicli, poi si ritenta;
-  se fallisce ancora la pausa raddoppia, fino a 144 cicli. Il sonno dopo un blocco è di 2, 4, 8 periodi, al massimo 1 h.
+- Guasti ripetuti (D-033): la fase in corso è salvata in RTC. Dopo un blocco la fase colpevole si salta per 1 ciclo, poi si ritenta;
+  se fallisce ancora la pausa raddoppia, fino a 144 cicli. Ogni fase ha il suo livello, che cala di uno ogni 24 esecuzioni riuscite.
+  Il sonno dopo un blocco è di 2, 4, 8 periodi, al massimo 1 h. Prima di ogni sonno la radio è in sleep e 3V3_SW è spento.
+- `config.ini` non leggibile: niente trasmissione con i default; si riprova con pausa crescente. File assente = default validi.
+- INA3221 assente con ultima tensione nota sotto 3,3 V: niente trasmissione per 24 cicli, poi si riprende.
 - Dopo 3 cicli senza ACK si trasmette una volta sola; il ritentativo torna al primo ACK.
-- Contatto pioggia che rimbalza di continuo (oltre 1000 mm/h equivalenti per un periodo): sveglia sospesa fino al ciclo successivo, poi per 1, 3, 7, 15 periodi.
+- Contatto pioggia che rimbalza di continuo (oltre 1000 mm/h equivalenti per un periodo): sveglia sospesa fino al ciclo successivo, poi per 1, 3, 7, 15 periodi; quei periodi non hanno pioggia valida e `rain` si omette.
 - Tasto reset premuto 3 s: ripristina la configurazione di default.
 - Configurazione in `/config.ini` su LittleFS: id, intervallo, mm per impulso, m/s per Hz, offset nord, taratura sonda, shunt, parametri radio.
 

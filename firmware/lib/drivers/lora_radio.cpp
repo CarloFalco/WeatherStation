@@ -40,27 +40,29 @@ bool LoRaRadio::dio0High() const {
     return digitalRead(pins_.dio0) == HIGH;
 }
 
-bool LoRaRadio::dio0Idle() {
-    if (dio0High()) {
-        error_ = kErrDio0Stuck;
-        return false;
+bool LoRaRadio::waitEvent(uint32_t flag, int64_t deadline_us) {
+    // Shorter than the 50 ms before the ACK: even with DIO0 stuck low the receiver opens in time.
+    constexpr int64_t kPollUs = 40000;
+    while (true) {
+        const bool high = dio0High();
+        if (irq(flag)) {
+            return true;
+        }
+        const int64_t now = esp_timer_get_time();
+        if (now >= deadline_us) {
+            return false;
+        }
+        // DIO0 high without the event means a stuck line: it would end every sleep at once.
+        const int64_t next = now + kPollUs;
+        wait_(next < deadline_us ? next : deadline_us, high ? -1 : pins_.dio0);
     }
-    return true;
 }
 
 bool LoRaRadio::transmit(const uint8_t *data, size_t len, uint32_t timeout_ms) {
     if (!check(radio_.startTransmit(data, len))) {
         return false;
     }
-    if (!dio0Idle()) {
-        radio_.finishTransmit();
-        return false;
-    }
-    const int64_t deadline = esp_timer_get_time() + static_cast<int64_t>(timeout_ms) * 1000;
-    while (!dio0High() && esp_timer_get_time() < deadline) {
-        wait_(deadline, pins_.dio0);
-    }
-    const bool done = dio0High();
+    const bool done = waitEvent(kTxDone, esp_timer_get_time() + static_cast<int64_t>(timeout_ms) * 1000);
     const bool ok = check(radio_.finishTransmit());
     if (!done) {
         error_ = RADIOLIB_ERR_TX_TIMEOUT;
@@ -69,17 +71,11 @@ bool LoRaRadio::transmit(const uint8_t *data, size_t len, uint32_t timeout_ms) {
 }
 
 bool LoRaRadio::startReceive() {
-    return check(radio_.startReceive()) && dio0Idle();
+    return check(radio_.startReceive());
 }
 
 int LoRaRadio::receive(uint8_t *buf, size_t cap, int64_t deadline_us) {
-    while (esp_timer_get_time() < deadline_us) {
-        if (dio0High()) {
-            return readPacket(buf, cap);
-        }
-        wait_(deadline_us, pins_.dio0);
-    }
-    return 0;
+    return waitEvent(kRxDone, deadline_us) ? readPacket(buf, cap) : 0;
 }
 
 int LoRaRadio::readPacket(uint8_t *buf, size_t cap) {
@@ -92,20 +88,28 @@ int LoRaRadio::readPacket(uint8_t *buf, size_t cap) {
     return check(radio_.readData(buf, len)) ? static_cast<int>(len) : error_;
 }
 
-bool LoRaRadio::sleep() {
-    return check(radio_.sleep());
-}
-
-void LoRaRadio::forceSleep() {
-    constexpr uint8_t kWriteRegOpMode = 0x80 | 0x01;  // RegOpMode, write
+bool LoRaRadio::forceSleep() {
+    constexpr uint8_t kRegOpMode = 0x01;
+    constexpr uint8_t kWrite = 0x80;
     constexpr uint8_t kLoRaSleep = 0x80;  // bit 7 = LoRa, bits 2-0 = 000 = sleep (SX1276 datasheet)
     SPI.begin(pins_.sck, pins_.miso, pins_.mosi, -1);
-    SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(pins_.nss, LOW);
-    SPI.transfer(kWriteRegOpMode);
-    SPI.transfer(kLoRaSleep);
-    digitalWrite(pins_.nss, HIGH);
-    SPI.endTransaction();
+    const auto access = [this](uint8_t address, uint8_t value) {
+        SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+        digitalWrite(pins_.nss, LOW);
+        SPI.transfer(address);
+        const uint8_t in = SPI.transfer(value);
+        digitalWrite(pins_.nss, HIGH);
+        SPI.endTransaction();
+        return in;
+    };
+    for (int i = 0; i < 3; ++i) {
+        access(kWrite | kRegOpMode, kLoRaSleep);
+        delay(1);
+        if ((access(kRegOpMode, 0) & 0x07) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void LoRaRadio::holdForDeepSleep() {

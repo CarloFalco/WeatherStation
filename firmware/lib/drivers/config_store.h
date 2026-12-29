@@ -7,8 +7,14 @@
 
 namespace drivers {
 
-/// Load the configuration. @return false if the file is missing (defaults are then used).
-bool loadConfig(logic::Config &out, logic::ConfigReport &report);
+enum class LoadResult : uint8_t {
+    Loaded,   ///< File read.
+    Missing,  ///< File system fine, no such file: the defaults are legitimate.
+    Error,    ///< File system or file not readable: the settings are unknown.
+};
+
+/// Load the configuration. @p out is changed only if the result is not Error.
+LoadResult loadConfig(logic::Config &out, logic::ConfigReport &report);
 
 /// Overwrite /config.ini with the defaults, formatting the file system if necessary.
 bool restoreDefaultConfig(logic::Config &out);

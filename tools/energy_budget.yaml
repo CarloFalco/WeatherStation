@@ -166,6 +166,10 @@ durate_s:
     v: 0.001
     tipo: stima
     fonte: "Stima: CPU attiva per ogni risveglio dal light sleep durante il vento (uscita, ISR, rientro). ESP-IDF non da' un valore garantito. Da misurare."
+  controllo_irq:
+    v: 0.040
+    tipo: calcolo
+    fonte: "Firmware: in TX e RX un risveglio ogni 40 ms per leggere il registro IRQ (lib/drivers/lora_radio.cpp); ogni risveglio costa come durate_s.risveglio_light_sleep"
   pausa_ritentativo:
     v: 0.300
     tipo: calcolo
@@ -206,9 +210,13 @@ risvegli_vento_hz:       # frequenza degli impulsi: 2 risvegli per impulso (due 
 
 guasti:                  # D-033, lib/logic/fault_guard
   reset_al_giorno:
-    v: 1.3
+    v: 1.9
     tipo: calcolo
-    fonte: "Guasto permanente di una fase: dopo i primi tentativi si riprova ogni 144 cicli (un giorno a 600 s). test_station, test_permanent_fault_is_rare: al massimo 12 reset nella prima settimana, compresi quelli iniziali; 9 / 7 giorni = 1,3"
+    fonte: "Guasto permanente di una fase: 13 reset nella prima settimana (test_station, test_permanent_hang_of_every_function), cioe' 1,9 al giorno; a regime uno ogni 144 cicli"
+  reset_al_giorno_i2c:
+    v: 5.3
+    tipo: calcolo
+    fonte: "Bus I2C che blocca la CPU: ferma tre fasi (INA3221, BME280, banderuola), 37 reset nella prima settimana (stesso test)"
 
 pioggia_impulsi_giorno:
   nominale: {v: 20, tipo: stima, fonte: "Stima: ~9,5 mm/giorno su giornata piovosa (20 x 0,4743 mm)"}

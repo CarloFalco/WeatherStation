@@ -10,25 +10,29 @@ constexpr const char *kTempPath = "/config.tmp";
 constexpr size_t kMaxSize = 4096;
 }  // namespace
 
-bool loadConfig(logic::Config &out, logic::ConfigReport &report) {
-    out = logic::Config{};
+LoadResult loadConfig(logic::Config &out, logic::ConfigReport &report) {
     report = logic::ConfigReport{};
     if (!LittleFS.begin(false)) {
-        return false;
+        return LoadResult::Error;
     }
-    bool ok = false;
-    File f = LittleFS.open(kPath, "r");
-    if (f && f.size() <= kMaxSize) {
+    LoadResult result = LoadResult::Error;
+    if (!LittleFS.exists(kPath)) {
+        out = logic::Config{};
+        result = LoadResult::Missing;
+    } else {
         static char text[kMaxSize];
-        const size_t n = f.readBytes(text, sizeof(text));
-        report = logic::parseConfig(text, n, out);
-        ok = true;
-    }
-    if (f) {
-        f.close();
+        File f = LittleFS.open(kPath, "r");
+        const size_t size = f ? f.size() : 0;
+        if (f && size > 0 && size <= kMaxSize && f.readBytes(text, size) == size) {
+            report = logic::parseConfig(text, size, out);
+            result = LoadResult::Loaded;
+        }
+        if (f) {
+            f.close();
+        }
     }
     LittleFS.end();
-    return ok;
+    return result;
 }
 
 bool restoreDefaultConfig(logic::Config &out) {

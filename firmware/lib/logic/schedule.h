@@ -54,7 +54,7 @@ struct WakePlan {
  * @param rain_counted  That closure has already been counted; if not, waking at once is
  *                      correct because EXT1 will count it.
  * @param button_low    Button currently pressed.
- * @param rain_allowed  False while the contact is excluded because it chatters (RainStorm).
+ * @param rain_allowed  False while the contact is excluded because it chatters (RainPeriod).
  */
 WakePlan planWake(bool rain_low, bool rain_counted, bool button_low, bool rain_allowed);
 
@@ -62,19 +62,25 @@ WakePlan planWake(bool rain_low, bool rain_counted, bool button_low, bool rain_a
 uint32_t rainWakeLimit(uint32_t period_s, float mm_per_pulse);
 
 /**
- * @brief Protection against a chattering rain contact, kept in RTC memory.
+ * @brief Rain of the current period and protection against a chattering contact (RTC memory).
  *
- * When a period reaches the limit, rain wake-ups stop until the next cycle. If it happens again at
- * the next attempt the pause grows: 1, 3, 7, 15 whole periods. A normal period resets it.
+ * The pulses of a period are confirmed only when it closes. If the limit was reached they are not
+ * rain: they are dropped and the period has no valid rain. Rain wake-ups stop until the next cycle;
+ * if it happens again at the next attempt the pause grows to 1, 3, 7, 15 whole periods.
  */
-struct RainStorm {
-    uint32_t wakes = 0;    ///< Rain wake-ups in this period.
+struct RainPeriod {
+    uint32_t pulses = 0;   ///< Pulses of the open period, not confirmed yet.
+    uint32_t wakes = 0;    ///< Rain wake-ups in the open period.
     uint8_t level = 0;     ///< Consecutive attempts that reached the limit.
     uint8_t blocked = 0;   ///< Whole periods still to be skipped.
 
-    bool allowed(uint32_t limit) const { return blocked == 0 && wakes < limit; }
-    /// Close the period: call it at the start of every cycle.
-    void newPeriod(uint32_t limit);
+    bool wakeAllowed(uint32_t limit) const { return blocked == 0 && wakes < limit; }
+    /**
+     * @brief Close the period and open the next one: call it at the start of every cycle.
+     * @param confirmed  Pulses to be counted as rain.
+     * @return false if the rain of the period is unknown.
+     */
+    bool close(uint32_t limit, uint32_t &confirmed);
 };
 
 /// Longest time to wait for TxDone.

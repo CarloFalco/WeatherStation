@@ -9,7 +9,6 @@
  */
 #include <Arduino.h>
 #include <WiFi.h>
-#include <esp_timer.h>
 #include <mqtt_client.h>
 
 #include <atomic>
@@ -19,6 +18,7 @@
 #include "lora_radio.h"
 #include "pins_gateway.h"
 #include "protocol.h"
+#include "radio_supervisor.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -32,9 +32,6 @@
 
 namespace {
 
-constexpr uint32_t kRadioRetryMs = 10000;
-/// With no packet for this time the radio is initialised again (it may have been disturbed).
-constexpr uint32_t kRadioSilenceMs = 30UL * 60UL * 1000UL;
 constexpr uint32_t kWifiRetryMs = 30000;
 
 void waitWithDelay(int64_t, int) {
@@ -51,13 +48,6 @@ TaskHandle_t g_publisher;
 esp_mqtt_client_handle_t g_mqtt;
 std::atomic<bool> g_mqtt_connected{false};
 std::atomic<bool> g_new_session{false};
-
-/// Time of the last DIO0 rising edge; written by the ISR, 32 bits so the access is atomic.
-volatile uint32_t g_rx_done_ms = 0;
-
-void IRAM_ATTR onDio0() {
-    g_rx_done_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);
-}
 
 /// Runs in the ESP-MQTT task: it only sets flags.
 void onMqttEvent(void *, esp_event_base_t, int32_t event_id, void *) {
@@ -200,11 +190,11 @@ void sendAck(const protocol::Telemetry &t, uint32_t rx_ms) {
 
 /**
  * @brief Read, validate, acknowledge, then hand the frame over to the publisher.
- * @return false if reception could not be restarted or DIO0 is stuck: the radio must be reset.
+ * @return false if reception could not be resumed: the radio must be started again.
  */
 bool handlePacket() {
     uint8_t buf[256];
-    const uint32_t rx_ms = g_rx_done_ms;
+    const uint32_t rx_ms = millis();
     const int n = g_radio.readPacket(buf, sizeof(buf));
     const float rssi = g_radio.rssi();
     const float snr = g_radio.snr();
@@ -246,31 +236,19 @@ void setup() {
     enableLoopWDT();
 }
 
-/// Radio loop; every call returns within the time of one ACK.
+/// Radio loop; every call returns within the time of one ACK. The reception is polled from the IRQ
+/// register, so a broken DIO0 line does not stop the gateway.
 void loop() {
-    static bool radio_ok = false;
-    static bool tried = false;
-    static uint32_t last_event_ms = 0;
-    const uint32_t now = millis();
-
-    if (!radio_ok && (!tried || now - last_event_ms > kRadioRetryMs)) {
-        tried = true;
-        radio_ok = startRadio();
-        last_event_ms = now;
-        if (radio_ok) {
-            detachInterrupt(gw_pins::LORA_DIO0);
-            attachInterrupt(gw_pins::LORA_DIO0, onDio0, RISING);
-        }
-    } else if (radio_ok && digitalRead(gw_pins::LORA_DIO0) == HIGH) {
-        radio_ok = handlePacket();
-        last_event_ms = now;
-        if (!radio_ok) {
+    static logic::RadioSupervisor supervisor;
+    if (supervisor.mustStart(millis())) {
+        const bool ok = startRadio();
+        supervisor.started(ok, millis());
+    } else if (supervisor.running() && g_radio.packetReady()) {
+        const bool receiving = handlePacket();
+        supervisor.packetHandled(receiving, millis());
+        if (!receiving) {
             Serial.printf("radio lost (%d), restarting\n", g_radio.lastError());
-            tried = false;  // at once; if it fails, every kRadioRetryMs
         }
-    } else if (radio_ok && now - last_event_ms > kRadioSilenceMs) {
-        radio_ok = false;
-        tried = false;
     }
     superviseWifi();
     delay(1);

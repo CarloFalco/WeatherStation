@@ -20,6 +20,13 @@ namespace sim {
 
 struct DeepSleep {};
 struct WatchdogReset {};
+struct Brownout {};
+
+/// Places where the simulated hardware can block for ever (bit mask in Board::hangs).
+enum Hang : uint32_t {
+    kHangBusBegin = 1, kHangBusEnd = 2, kHangI2c = 4, kHangAdc = 8, kHangRadioBegin = 16, kHangRadioTx = 32,
+    kHangRadioRx = 64, kHangSpi = 128, kHangFsRead = 256, kHangFsWrite = 512, kHangPins = 1024,
+};
 
 /// I2C device: registers plus a possible fault.
 struct I2cDevice {
@@ -69,8 +76,8 @@ struct Board {
     bool radio_present = true;
     Dio0 dio0 = Dio0::Normal;
     bool acks = true;            ///< The gateway answers.
-    bool radio_hangs = false;    ///< startTransmit() never returns.
-    bool radio_asleep = false;
+    bool radio_asleep = false;   ///< Real state of the chip; it survives resets of the station.
+    uint32_t radio_irq = 0;
     bool receiving = false;
     std::string rx;              ///< Packet waiting in the FIFO.
     std::vector<std::string> sent;
@@ -78,13 +85,20 @@ struct Board {
     int soil_raw = 2150;
     std::string config_file;     ///< Empty = missing.
     int config_writes = 0;
-    bool file_system_hangs = false;
+    bool mount_fails = false;
+    bool file_unreadable = false;
+
+    // Faults
+    uint32_t hangs = 0;
+    int64_t brownout_us = -1;    ///< Absolute time of the next brownout, -1 = none.
 };
 
 extern Board board;
 
 /// Let time pass while awake (or in light sleep), firing events, interrupts and the watchdog.
 void advance(int64_t us, bool awake = true);
+/// Block for ever (until the watchdog) if this fault is active.
+void maybeHang(Hang h);
 /// Drive an input pin and serve its level interrupt.
 void setPin(int pin, bool level);
 /// Program a level change after some time.

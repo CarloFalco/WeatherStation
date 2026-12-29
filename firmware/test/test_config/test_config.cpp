@@ -128,6 +128,7 @@ void test_cycle_deadline() {
     Config c;
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(15000, logic::cycleDeadlineMs(c));
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(20000, logic::cycleDeadlineMs(c));
+    TEST_ASSERT_EQUAL_UINT32(15568, logic::cycleDeadlineMs(c));  // stated in the README
 }
 
 void test_pulse_mirror() {
@@ -136,15 +137,6 @@ void test_pulse_mirror() {
     m.set(7);
     TEST_ASSERT_EQUAL_UINT32(7, m.recover());
     TEST_ASSERT_EQUAL_UINT32(0, m.recover());
-}
-
-void test_rain_counters() {
-    logic::RetainedData d;
-    logic::addRainPulses(d, 65530);
-    d.rain_pending = 0;  // delivered: the cumulative counter does not change
-    logic::addRainPulses(d, 10);
-    TEST_ASSERT_EQUAL_UINT32(10, d.rain_pending);
-    TEST_ASSERT_EQUAL_UINT16(4, d.rain_count);
 }
 
 void test_unknown_keys_and_sections_are_ignored() {
@@ -243,7 +235,6 @@ int main(int, char **) {
     RUN_TEST(test_anemometer_pull_up);
     RUN_TEST(test_cycle_deadline);
     RUN_TEST(test_pulse_mirror);
-    RUN_TEST(test_rain_counters);
     RUN_TEST(test_unknown_keys_and_sections_are_ignored);
     RUN_TEST(test_binary_garbage_is_harmless);
     RUN_TEST(test_degenerate_soil_calibration);

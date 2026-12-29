@@ -14,6 +14,8 @@ Se si perdono gli ACK la stazione rimanda la stessa pioggia, con un nuovo `seq`,
 Pioggia nuova sulla base = `d` x `rk`, con `d = (rc - rc_prec) mod 65536`.
 - La base usa `rain` solo se non conosce l'`rc` precedente, se `rc` o `rk` mancano, o se la stazione ha perso i contatori:
   `seq` non crescente, oppure `d` x `rk` maggiore di `rain`.
+- Un contatto che rimbalza di continuo rende ignota la pioggia del periodo: quegli impulsi si scartano, `rc` non avanza e `rain` manca.
+  La base non conclude nulla da quel frame: la stazione rimanda la pioggia in sospeso con il primo frame completo.
 - Dopo una perdita di alimentazione la stazione riparte con `seq` = 1 e `rc` casuale, così la base riconosce il riavvio.
 - `rain` arriva al massimo a 999,99 mm. Se la pioggia in sospeso è di più, `rain` e `rc` coprono solo gli impulsi rappresentabili
   e il resto va nei frame successivi.

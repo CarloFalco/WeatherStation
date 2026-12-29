@@ -14,7 +14,8 @@ namespace logic {
  *
  * New rain = d x rk, with d = rc - previous rc modulo 65536 and rk = mm per pulse of the station.
  * The field `rain` (everything the station does not know to be delivered) is used only when the
- * previous rc is unknown, a field is missing, or the station lost its counters.
+ * previous rc is unknown, a field is missing, or the station lost its counters. A frame without
+ * `rain` (chattering contact) changes nothing: the station sends the pending rain again.
  */
 class RainTracker {
 public:

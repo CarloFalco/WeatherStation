@@ -16,6 +16,7 @@
 
 #include "config/pins.h"
 #include "protocol.h"
+#include "schedule.h"
 
 TwoWire Wire;
 SPIClass SPI;
@@ -59,6 +60,11 @@ inline void runUntil(int64_t target, const std::function<bool()> &stop = nullptr
     while (true) {
         const bool event = !board.events.empty() && board.events.begin()->first <= target;
         const int64_t next = event ? board.events.begin()->first : target;
+        if (board.brownout_us >= 0 && next >= board.brownout_us) {
+            board.now_us = board.brownout_us > board.now_us ? board.brownout_us : board.now_us;
+            board.brownout_us = -1;
+            throw Brownout{};
+        }
         if (board.watchdog_us >= 0 && next >= board.watchdog_us) {
             board.now_us = board.watchdog_us;
             throw WatchdogReset{};
@@ -87,6 +93,12 @@ void advance(int64_t us, bool awake) {
     } guard;
     board.awake_us += awake ? us : 0;
     runUntil(board.now_us + us);
+}
+
+void maybeHang(Hang h) {
+    while ((board.hangs & h) != 0) {
+        advance(1000);
+    }
 }
 
 }  // namespace sim
@@ -120,6 +132,7 @@ int digitalRead(int pin) {
     return board.pin[pin].level ? HIGH : LOW;
 }
 int analogRead(int) {
+    sim::maybeHang(sim::kHangAdc);
     sim::advance(50);
     return board.soil_raw;
 }
@@ -132,6 +145,7 @@ uint32_t esp_random() {
 }
 
 esp_err_t gpio_config(const gpio_config_t *cfg) {
+    sim::maybeHang(sim::kHangPins);
     for (int i = 0; i < 31; ++i) {
         if ((cfg->pin_bit_mask >> i) & 1) {
             board.pin[i].output = false;
@@ -231,15 +245,18 @@ void esp_deep_sleep_start() { throw sim::DeepSleep{}; }
 
 // ---- I2C ------------------------------------------------------------------------------------
 bool TwoWire::begin(int, int, uint32_t) {
+    sim::maybeHang(sim::kHangBusBegin);
     board.bus_open = true;
     return true;
 }
 bool TwoWire::end() {
+    sim::maybeHang(sim::kHangBusEnd);
     board.bus_open = false;
     return true;
 }
 bool TwoWire::transact(uint8_t addr, size_t bytes) {
     ++board.i2c_transactions;
+    sim::maybeHang(sim::kHangI2c);
     if (board.bus_stuck) {
         sim::advance(static_cast<int64_t>(timeout_ms_) * 1000);
         return false;
@@ -307,32 +324,45 @@ int TwoWire::read() {
 
 // ---- Radio ----------------------------------------------------------------------------------
 uint8_t SPIClass::transfer(uint8_t b) {  // raw access used by LoRaRadio::forceSleep()
+    sim::maybeHang(sim::kHangSpi);
+    sim::advance(10);
     if (bytes_++ == 0) {
         reg_ = b;
-    } else if (reg_ == 0x81 && !board.pin[pins::LORA_NSS].level) {
-        board.radio_asleep = (b & 0x07) == 0;
+        return 0;
     }
-    return 0;
+    if (board.pin[pins::LORA_NSS].level || !board.radio_present) {
+        return 0xFF;
+    }
+    if (reg_ == 0x81) {
+        board.radio_asleep = (b & 0x07) == 0;
+        board.receiving = board.receiving && !board.radio_asleep;
+    }
+    return reg_ == 0x01 ? (board.radio_asleep ? 0x80 : 0x81) : 0;
 }
 int16_t SX1276::begin(const ConfigLoRa_t &) {
+    if (board.radio_present) {
+        board.radio_asleep = board.receiving = false;  // reset pulse
+    }
+    sim::maybeHang(sim::kHangRadioBegin);
     sim::advance(20000);
     if (!board.radio_present) {
         return RADIOLIB_ERR_CHIP_NOT_FOUND;
     }
-    board.radio_asleep = board.receiving = false;
+    board.radio_irq = 0;
     sim::setDio0(false);
     return RADIOLIB_ERR_NONE;
 }
 int16_t SX1276::startTransmit(const uint8_t *data, size_t len) {
-    while (board.radio_hangs) {
-        sim::advance(1000);
-    }
     sim::advance(1000);
     board.receiving = false;
+    board.radio_irq = 0;
     sim::setDio0(false);
+    sim::maybeHang(sim::kHangRadioTx);
     const std::string packet(reinterpret_cast<const char *>(data), len);
     board.sent.push_back(packet);
-    board.events.emplace(board.now_us + 350000, [packet] {
+    const int64_t airtime_us = static_cast<int64_t>(logic::loraAirtimeMs(len, 7, 125.0f, 5, 8) * 1000.0f);
+    board.events.emplace(board.now_us + airtime_us, [packet] {
+        board.radio_irq = RADIOLIB_SX127X_CLEAR_IRQ_FLAG_TX_DONE;
         sim::setDio0(true);
         protocol::Telemetry t;
         if (!board.acks || protocol::decodeTelemetry(packet.data(), packet.size(), t) != protocol::DecodeError::Ok) {
@@ -340,41 +370,51 @@ int16_t SX1276::startTransmit(const uint8_t *data, size_t len) {
         }
         char ack[80];
         const std::string answer(ack, protocol::encodeAck(t.id, t.seq, ack, sizeof(ack)));
-        board.events.emplace(board.now_us + 127000, [answer] {
-            if (board.receiving) {
-                board.rx = answer;
-                sim::setDio0(true);
+        // The base starts the ACK after 50 ms: only a receiver already open by then gets it.
+        board.events.emplace(board.now_us + 50000, [answer] {
+            if (!board.receiving) {
+                return;
             }
+            board.events.emplace(board.now_us + 77000, [answer] {
+                if (board.receiving) {
+                    board.rx = answer;
+                    board.radio_irq = RADIOLIB_SX127X_CLEAR_IRQ_FLAG_RX_DONE;
+                    sim::setDio0(true);
+                }
+            });
         });
     });
     return RADIOLIB_ERR_NONE;
 }
+uint32_t SX1276::getIrqFlags() {
+    sim::advance(20);
+    return board.radio_irq;
+}
 int16_t SX1276::finishTransmit() {
     sim::advance(1000);
+    board.radio_irq = 0;
     sim::setDio0(false);
     return RADIOLIB_ERR_NONE;
 }
 int16_t SX1276::startReceive() {
     sim::advance(1000);
+    sim::maybeHang(sim::kHangRadioRx);
     board.rx.clear();
     board.receiving = true;
+    board.radio_irq = 0;
     sim::setDio0(false);
     return RADIOLIB_ERR_NONE;
 }
 int16_t SX1276::readData(uint8_t *data, size_t len) {
     sim::advance(500);
     memcpy(data, board.rx.data(), len < board.rx.size() ? len : board.rx.size());
+    board.radio_irq = 0;
     sim::setDio0(false);
     return RADIOLIB_ERR_NONE;
 }
 size_t SX1276::getPacketLength() {
     sim::advance(100);
     return board.rx.size();
-}
-int16_t SX1276::sleep() {
-    sim::advance(1000);
-    board.radio_asleep = true;
-    return RADIOLIB_ERR_NONE;
 }
 
 // ---- Files ----------------------------------------------------------------------------------
@@ -384,6 +424,7 @@ size_t File::readBytes(char *out, size_t n) {
     return k;
 }
 size_t File::write(const uint8_t *data, size_t n) {
+    sim::maybeHang(sim::kHangFsWrite);
     ++board.config_writes;
     board.config_file.assign(reinterpret_cast<const char *>(data), n);
     return n;

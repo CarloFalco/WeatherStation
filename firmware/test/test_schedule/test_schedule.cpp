@@ -5,6 +5,7 @@
 #include <initializer_list>
 
 #include "fault_guard.h"
+#include "radio_supervisor.h"
 #include "rain.h"
 #include "schedule.h"
 
@@ -113,53 +114,119 @@ void test_rain_wake_limit() {
     }
 }
 
-void test_rain_storm_pauses_grow_and_reset() {
-    RainStorm s;
+void test_rain_period_pauses_grow_and_reset() {
+    RainPeriod r;
+    uint32_t n = 99;
     const int pauses[] = {0, 1, 3, 7, 15, 15};
     for (const int pause : pauses) {
-        TEST_ASSERT_TRUE(s.allowed(100));
-        s.wakes = 100;
-        TEST_ASSERT_FALSE(s.allowed(100));
-        s.newPeriod(100);
+        TEST_ASSERT_TRUE(r.wakeAllowed(100));
+        r.wakes = r.pulses = 100;
+        TEST_ASSERT_FALSE(r.wakeAllowed(100));
+        TEST_ASSERT_FALSE(r.close(100, n));  // not rain: dropped
+        TEST_ASSERT_EQUAL_UINT32(0, n);
         for (int i = 0; i < pause; ++i) {
-            TEST_ASSERT_FALSE(s.allowed(100));
-            s.newPeriod(100);
+            TEST_ASSERT_FALSE(r.wakeAllowed(100));
+            r.pulses = 3;  // counted while awake with the contact excluded: incomplete, unknown
+            TEST_ASSERT_FALSE(r.close(100, n));
+            TEST_ASSERT_EQUAL_UINT32(0, n);
         }
     }
-    s.wakes = 5;
-    s.newPeriod(100);
-    TEST_ASSERT_EQUAL_UINT8(0, s.level);
-    s.wakes = 100;
-    s.newPeriod(100);
-    TEST_ASSERT_TRUE(s.allowed(100));
+    r.wakes = r.pulses = 5;
+    TEST_ASSERT_TRUE(r.close(100, n));
+    TEST_ASSERT_EQUAL_UINT32(5, n);
+    TEST_ASSERT_EQUAL_UINT8(0, r.level);
+    TEST_ASSERT_EQUAL_UINT32(0, r.pulses);
 }
 
-void test_fault_guard() {
-    FaultState f;
-    f.phase = Phase::Bme;
-    faultOccurred(f);
-    TEST_ASSERT_TRUE(isSkipped(f, Phase::Bme));
-    TEST_ASSERT_FALSE(isSkipped(f, Phase::Radio));
-    TEST_ASSERT_EQUAL_UINT32(1200, faultSleepS(f, 600));
-    for (int i = 0; i < 6; ++i) {
-        faultCycleStart(f);
-        TEST_ASSERT_TRUE(isSkipped(f, Phase::Bme));
-        faultCycleOk(f);
-        TEST_ASSERT_EQUAL_UINT8(1, f.count);  // nothing proves yet that it recovered
+void test_fault_guard_pauses() {
+    FaultGuard f;
+    const int pauses[] = {1, 2, 4, 8, 16, 32, 64, 128, 144, 144};
+    for (const int pause : pauses) {
+        f.cycleStart();
+        TEST_ASSERT_TRUE(f.canRun(Phase::Bme));
+        f.enter(Phase::Bme);
+        f.fault();
+        TEST_ASSERT_TRUE(f.current() == Phase::Boot);
+        TEST_ASSERT_TRUE(f.canRun(Phase::Radio));  // the others are not affected
+        for (int i = 0; i < pause; ++i) {
+            f.cycleStart();
+            TEST_ASSERT_FALSE(f.canRun(Phase::Bme));
+            f.cycleEnd();
+        }
     }
-    faultCycleStart(f);
-    TEST_ASSERT_FALSE(isSkipped(f, Phase::Bme));
-    f.phase = Phase::Bme;
-    faultOccurred(f);  // still broken: twice as long
-    TEST_ASSERT_EQUAL_UINT8(12, f.skip_left);
-    for (int i = 0; i < 20; ++i) faultOccurred(f);
-    TEST_ASSERT_EQUAL_UINT8(144, f.skip_left);
-    TEST_ASSERT_EQUAL_UINT32(3600, faultSleepS(f, 600));
-    TEST_ASSERT_EQUAL_UINT32(7200, faultSleepS(f, 7200));
-    f.skip_left = 0;
-    faultCycleStart(f);
-    faultCycleOk(f);
-    TEST_ASSERT_EQUAL_UINT8(0, f.count);
+    TEST_ASSERT_EQUAL_UINT8(kMaxFaultLevel, f.level(Phase::Bme));
+}
+
+void test_fault_guard_recovers_slowly() {
+    FaultGuard f;
+    f.enter(Phase::Radio);
+    f.fault();
+    f.cycleStart();
+    f.enter(Phase::Radio);
+    f.fault();
+    TEST_ASSERT_EQUAL_UINT8(2, f.level(Phase::Radio));
+    int cycles = 0;
+    while (f.level(Phase::Radio) > 0 && cycles < 1000) {
+        f.cycleStart();
+        if (f.canRun(Phase::Radio)) {
+            f.enter(Phase::Radio);
+            f.leave();
+        }
+        f.cycleEnd();
+        ++cycles;
+    }
+    TEST_ASSERT_EQUAL(2 + 2 * kGoodRunsPerLevel, cycles);
+}
+
+void test_radio_rest_pauses_are_short() {
+    FaultGuard f;
+    for (const int pause : {0, 1, 2, 4, 8, 8}) {
+        f.enter(Phase::RadioRest);
+        f.fault();
+        for (int i = 0; i < pause; ++i) {
+            f.cycleStart();
+            TEST_ASSERT_FALSE(f.canRun(Phase::RadioRest));
+        }
+        if (pause > 0) f.cycleStart();
+        TEST_ASSERT_TRUE(f.canRun(Phase::RadioRest));
+    }
+}
+
+void test_boot_is_never_skipped() {
+    FaultGuard f;
+    for (int i = 0; i < 20; ++i) f.fault();
+    TEST_ASSERT_TRUE(f.canRun(Phase::Boot));
+    TEST_ASSERT_EQUAL_UINT8(kMaxFaultLevel, f.level(Phase::Boot));
+}
+
+void test_fault_sleep() {
+    TEST_ASSERT_EQUAL_UINT32(1200, faultSleepS(1, 600));
+    TEST_ASSERT_EQUAL_UINT32(2400, faultSleepS(2, 600));
+    TEST_ASSERT_EQUAL_UINT32(3600, faultSleepS(9, 600));
+    TEST_ASSERT_EQUAL_UINT32(7200, faultSleepS(9, 7200));
+}
+
+/// N7: gateway radio.
+void test_radio_supervisor() {
+    RadioSupervisor r;
+    TEST_ASSERT_TRUE(r.mustStart(0));
+    r.started(false, 5);  // not found: every 10 s
+    TEST_ASSERT_FALSE(r.running());
+    TEST_ASSERT_FALSE(r.mustStart(10004));
+    TEST_ASSERT_TRUE(r.mustStart(10005));
+    r.started(true, 10005);
+    TEST_ASSERT_TRUE(r.running());
+    TEST_ASSERT_FALSE(r.mustStart(20000));
+    r.packetHandled(true, 1000000);
+    TEST_ASSERT_FALSE(r.mustStart(1000000 + RadioSupervisor::kSilenceMs - 1));
+    TEST_ASSERT_TRUE(r.mustStart(1000000 + RadioSupervisor::kSilenceMs));
+    r.packetHandled(false, 2000000);  // reception not resumed: at once
+    TEST_ASSERT_FALSE(r.running());
+    TEST_ASSERT_TRUE(r.mustStart(2000000));
+    r.started(false, 2000001);  // then with the usual pause
+    TEST_ASSERT_FALSE(r.mustStart(2000002));
+    r.started(true, 0xFFFFFFF0u);  // millis() wraps
+    TEST_ASSERT_FALSE(r.mustStart(100));
 }
 
 void test_transmissions_allowed() {
@@ -197,8 +264,13 @@ int main(int, char **) {
     RUN_TEST(test_wake_plan);
     RUN_TEST(test_stuck_rain_contact_sequence);
     RUN_TEST(test_rain_wake_limit);
-    RUN_TEST(test_rain_storm_pauses_grow_and_reset);
-    RUN_TEST(test_fault_guard);
+    RUN_TEST(test_rain_period_pauses_grow_and_reset);
+    RUN_TEST(test_fault_guard_pauses);
+    RUN_TEST(test_fault_guard_recovers_slowly);
+    RUN_TEST(test_radio_rest_pauses_are_short);
+    RUN_TEST(test_boot_is_never_skipped);
+    RUN_TEST(test_fault_sleep);
+    RUN_TEST(test_radio_supervisor);
     RUN_TEST(test_transmissions_allowed);
     RUN_TEST(test_stuck_button_is_served_once);
     RUN_TEST(test_airtime);

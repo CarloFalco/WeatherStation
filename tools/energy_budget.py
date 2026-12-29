@@ -106,6 +106,8 @@ def compute(sc: Scenario, d: dict, params: dict) -> dict:
     ph["init radio"] = (I["esp_cpu_attiva"] + I["sx1276_standby"]) * T["init_radio"]
     ph["TX (%d x %.0f ms)" % (sc.n_tx, toa_tx * 1000)] = sc.n_tx * (i_wait + I["sx1276_tx"]) * toa_tx
     ph["finestra ACK (%d x %.0f ms)" % (n_rx, t_rx * 1000)] = n_rx * (i_wait + I["sx1276_rx"]) * t_rx
+    polls = math.ceil((sc.n_tx * toa_tx + n_rx * t_rx) / T["controllo_irq"])
+    ph["TX/ACK: letture registro IRQ (%d)" % polls] = polls * I["esp_cpu_attiva"] * T["risveglio_light_sleep"]
     if sc.n_tx > 1:
         ph["pausa prima del ritentativo"] = (sc.n_tx - 1) * (i_wait + I["sx1276_standby"]) * T["pausa_ritentativo"]
     if sc.radio_skipped:
@@ -207,6 +209,8 @@ def main() -> int:
                                             self_discharge_pct_month=cell)),
         ("fase guasta", nominal_scenario(d, "Radio che si blocca, saltata e ritentata una volta al giorno",
                                          radio_skipped=True, fault_resets_day=d["guasti"]["reset_al_giorno"]["v"])),
+        ("bus I2C bloc.", nominal_scenario(d, "Bus I2C che blocca la CPU: tre fasi saltate e ritentate",
+                                           fault_resets_day=d["guasti"]["reset_al_giorno_i2c"]["v"])),
         ("fase g. sens.", nominal_scenario(d, "Sensore che si blocca, saltato e ritentato una volta al giorno",
                                            fault_resets_day=d["guasti"]["reset_al_giorno"]["v"])),
         ("v. vento", nominal_scenario(d, "VARIANTE informativa: 3V3_SW spento durante i 3 s di vento",

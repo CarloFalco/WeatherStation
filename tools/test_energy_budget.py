@@ -61,7 +61,8 @@ class EnergyBudgetTest(unittest.TestCase):
         base = self.nominal()
         off = self.nominal(ack_full_windows=True)
         # 600 ms instead of 127 ms of reception, still a single transmission.
-        self.assertAlmostEqual(off["cycle_mas"] - base["cycle_mas"], (10.3 + 0.18) * (0.6 - 0.127056), places=2)
+        self.assertAlmostEqual(off["cycle_mas"] - base["cycle_mas"], (10.3 + 0.18) * (0.6 - 0.127056)
+                               + 12 * 38 * 0.001, places=2)  # 12 more reads of the IRQ register
         fault = self.nominal(fault_resets_day=1.0)
         self.assertGreater(fault["total_mah"] - base["total_mah"], 0.3)  # 26 s with the CPU active
         self.assertLess(self.nominal(radio_skipped=True)["cycle_mas"], base["cycle_mas"])

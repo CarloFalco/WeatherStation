@@ -296,6 +296,45 @@ void test_rain_beyond_the_field_limit() {
     }
 }
 
+/// M1: a chattering contact makes the station omit "rain"; rc does not move for those pulses.
+void test_rain_unknown_frames() {
+    for (const bool gateway_knows : {false, true}) {
+        StationTable tab;
+        uint32_t now = 1000;
+        FakeStation s(0.4743f);
+        if (gateway_knows) s.cycle(tab, now, 0, true, true);
+        s.cycle(tab, now, 4, false, false);  // lost: still pending
+        for (int i = 0; i < 3; ++i) {
+            protocol::Telemetry t = frame("a", ++s.seq);
+            t.rain.present = false;
+            t.rc.set(s.rc);
+            t.rk.set(s.k);
+            isNew(tab, t, now);
+            now += 600000;
+        }
+        s.cycle(tab, now, 2, true, true);
+        TEST_ASSERT_FLOAT_WITHIN(0.02f, 6 * 0.4743f, total(tab));
+    }
+}
+
+/// The same after a restart: rc is random and must not be taken for thousands of pulses.
+void test_rain_unknown_after_station_restart() {
+    StationTable tab;
+    uint32_t now = 1000;
+    FakeStation s(0.4743f);
+    s.cycle(tab, now, 1, true, true);
+    s.powerLoss(12345);
+    s.cycle(tab, now, 0, false, false);
+    protocol::Telemetry t = frame("a", ++s.seq);
+    t.rain.present = false;
+    t.rc.set(s.rc);
+    t.rk.set(s.k);
+    isNew(tab, t, now);
+    now += 600000;
+    s.cycle(tab, now, 2, true, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.02f, 3 * 0.4743f, total(tab));
+}
+
 void test_state_reports_only_the_new_rain() {
     StationTable tab;
     uint32_t now = 1000;
@@ -379,6 +418,8 @@ int main(int, char **) {
     RUN_TEST(test_rain_gateway_restarted);
     RUN_TEST(test_rain_without_rc);
     RUN_TEST(test_rain_beyond_the_field_limit);
+    RUN_TEST(test_rain_unknown_frames);
+    RUN_TEST(test_rain_unknown_after_station_restart);
     RUN_TEST(test_state_reports_only_the_new_rain);
     RUN_TEST(test_state_json);
     RUN_TEST(test_state_json_worst_case_fits);

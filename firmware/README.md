@@ -82,6 +82,12 @@ scartato e resta il default; le chiavi sconosciute sono ignorate; `;` e `#` iniz
 | sensors | `shunt_mohm` | 100 | 1-1000 | |
 | radio | tutte | spec 03 | banda 868,0-868,6 MHz, max 14 dBm | la base usa i valori fissi della spec: non cambiarli da soli |
 
+**Se il file non si legge** (file system guasto o mai caricato con `uploadfs`, file illeggibile) la
+stazione **non trasmette**: usare l'id e la taratura di default darebbe dati sbagliati che sembrano
+buoni. Ci riprova dopo 1, 2, 4 ... cicli, fino a uno al giorno, e intanto conta la pioggia. Se aveva già
+una configurazione valida continua a usarla. File system a posto ma senza `config.ini`: i default sono
+legittimi e si trasmette. Vie d'uscita: ripetere `uploadfs`, oppure premere il tasto reset per 3 s.
+
 **Tasto reset**: premuto per 3 s riscrive `config.ini` con i default e invia subito una misura.
 Dopo il ripristino l'id torna `ws-01`.
 
@@ -94,15 +100,24 @@ Dopo il ripristino l'id torna `ws-01`.
 - Contatto pioggia o tasto bloccato chiuso: non risveglia più la stazione a livello basso. Per la
   pioggia resta un solo risveglio alla riapertura, che riabilita il conteggio; per il tasto si
   ricontrolla al risveglio successivo. L'esclusione vale anche per un contatto che rimbalza di continuo (oltre 1000 mm/h
-  equivalenti, minimo 100 risvegli per periodo): se si ripete la pausa cresce a 1, 3, 7, 15 periodi, e gli
-  impulsi che cadono nella pausa si perdono.
-- Batteria sotto 3,3 V: nessuna trasmissione, sonno di 1 h. Se l'INA3221 manca la tensione è
-  ignota e la stazione continua a trasmettere.
-- Il ciclo ha una scadenza software (15,8 s di default); il watchdog scatta 10 s dopo.
+  equivalenti, minimo 100 risvegli per periodo): se si ripete la pausa cresce a 1, 3, 7, 15 periodi.
+- Gli impulsi di quei periodi non sono pioggia: vengono scartati e `rain` manca dal frame (in Home
+  Assistant "sconosciuto"). Sotto il tetto un contatto difettoso resta indistinguibile dalla pioggia.
+- Gli impulsi contati durante un ciclo partono con il frame successivo.
+- Batteria sotto 3,3 V: nessuna trasmissione, sonno di 1 h. Se l'INA3221 smette di
+  rispondere vale l'ultima tensione nota: se era bassa la stazione tace per 24 cicli (un giorno), poi
+  riprende a trasmettere. Se la tensione non è mai stata nota trasmette.
+- Il ciclo ha una scadenza software (15,6 s di default); il watchdog scatta 10 s dopo.
 - Reset per watchdog, panic o brownout: il ciclo viene saltato e si dorme 2, 4 o 8 periodi (al massimo
-  1 h). La fase che ha bloccato la stazione viene saltata per 6 cicli, poi ritentata; se si blocca
-  ancora la pausa raddoppia, fino a 144 cicli. Con la radio saltata non arrivano dati, ma la pioggia resta.
-  Se si blocca la lettura di `config.ini` si usano i default fino al reset successivo.
+  1 h). La fase in corso viene saltata per 1 ciclo, poi ritentata; se fallisce ancora la pausa raddoppia,
+  fino a 144 cicli (un giorno). Ogni fase ha la sua pausa e le altre continuano a lavorare. Il livello
+  scende di uno ogni 24 esecuzioni riuscite, così un guasto a intermittenza mantiene pause lunghe.
+  Con la radio saltata non arrivano dati, ma la pioggia resta.
+- Prima di ogni sonno la radio viene messa in sleep e il modo riletto dal chip. Se è questa operazione a
+  bloccarsi si ritenta dopo 0, 1, 2, 4, al massimo 8 cicli; intanto la radio può restare a 1,6 mA.
+- Dopo 3 guasti fuori da ogni fase la stazione dorme soltanto, 1 h alla volta, senza sveglia per la pioggia.
+- Il reset manuale della scheda azzera tutte le pause e rilegge `config.ini`.
+- DIO0 rotto (fisso alto o basso) non ferma il collegamento: gli eventi si leggono dal registro IRQ.
 - Dopo 3 cicli senza ACK si trasmette una volta sola, fino al primo ACK.
 - Tasto premuto durante il ciclo: se lo è ancora alla fine, i 3 s si valutano prima di dormire.
 - Un sensore che non risponde o dà un valore impossibile viene omesso. L'anemometro è un semplice

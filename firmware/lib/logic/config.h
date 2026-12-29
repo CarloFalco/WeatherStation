@@ -58,7 +58,7 @@ uint32_t effectivePeriodS(const Config &c);
 
 /**
  * @brief Software deadline of a whole cycle: wind window, both transmissions with their ACK
- *        windows and 10 s of margin. 15.8 s with the default configuration (D-033).
+ *        windows and 10 s of margin. 15.6 s with the default configuration (D-033).
  */
 uint32_t cycleDeadlineMs(const Config &c);
 

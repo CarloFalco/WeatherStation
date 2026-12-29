@@ -9,6 +9,8 @@
 #define RADIOLIB_ERR_CHIP_NOT_FOUND (-2)
 #define RADIOLIB_ERR_PACKET_TOO_LONG (-4)
 #define RADIOLIB_ERR_TX_TIMEOUT (-5)
+#define RADIOLIB_SX127X_CLEAR_IRQ_FLAG_TX_DONE 0b00001000
+#define RADIOLIB_SX127X_CLEAR_IRQ_FLAG_RX_DONE 0b01000000
 
 struct ConfigLoRa_t {
     uint32_t frequency, bandwidth;
@@ -31,7 +33,7 @@ public:
     int16_t startReceive();
     int16_t readData(uint8_t *data, size_t len);
     size_t getPacketLength();
-    int16_t sleep();
+    uint32_t getIrqFlags();
     float getRSSI() { return -70.0f; }
     float getSNR() { return 9.0f; }
 };

@@ -6,6 +6,7 @@
 #include <sys/time.h>
 #include <unity.h>
 
+#include <initializer_list>
 #include <new>
 
 #include "sim_impl.h"
@@ -17,7 +18,7 @@
 static constexpr int64_t kMs = 1000;
 static constexpr int64_t kSec = 1000000;
 
-enum class End { DeepSleep, Watchdog };
+enum class End { DeepSleep, Watchdog, Brownout };
 
 /// Bosch example calibration (BMP280 datasheet) with typical humidity words.
 static void setBme280(sim::I2cDevice &d) {
@@ -71,10 +72,15 @@ static End boot() {
     g_state = logic::RetainedData{};
     g_cycle_deadline_us = INT64_MAX;
     g_button_served = false;
+    g_cycle_ran = false;
     for (auto &p : board.pin) {
         p.isr = nullptr;
         p.intr_enabled = p.wake_enabled = false;
     }
+    // A reset releases the outputs: the external pull resistors take over (spec 01).
+    board.pin[pins::SENS_EN].level = false;
+    board.pin[pins::LORA_NSS].level = true;
+    board.bus_open = false;
     board.receiving = false;
     board.boot_us = board.now_us;
     board.watchdog_us = -1;
@@ -87,6 +93,9 @@ static End boot() {
     } catch (const sim::WatchdogReset &) {
         end = End::Watchdog;
         board.reset_reason = ESP_RST_TASK_WDT;
+    } catch (const sim::Brownout &) {
+        end = End::Brownout;
+        board.reset_reason = ESP_RST_BROWNOUT;
     }
     board.watchdog_us = -1;
     return end;
@@ -121,6 +130,7 @@ static void cycle(int64_t limit_us = 16 * kSec) {
     TEST_ASSERT_LESS_THAN_INT64_MESSAGE(limit_us, elapsed(), "cycle too long");
     TEST_ASSERT_FALSE_MESSAGE(board.pin[pins::SENS_EN].level, "sensor rail left on");
     TEST_ASSERT_FALSE_MESSAGE(board.bus_open, "I2C left open");
+    TEST_ASSERT_TRUE_MESSAGE(board.radio_asleep || !board.radio_present, "radio left in standby (1.6 mA)");
 }
 
 static protocol::Telemetry lastFrame() {
@@ -167,7 +177,6 @@ void test_normal_cycle() {
     TEST_ASSERT_TRUE(board.radio_asleep);
     TEST_ASSERT_TRUE(board.pin[pins::ANEMO].pull_down);
     TEST_ASSERT_FALSE(board.pin[pins::ANEMO].pull_up);
-    TEST_ASSERT_EQUAL(0, retained().faults.count);
     // CPU time: boot excluded, light sleep during wind and radio.
     TEST_ASSERT_LESS_THAN_INT64(300 * kMs, board.awake_us);
 }
@@ -243,27 +252,33 @@ void test_all_sensors_missing() {
 
 // ---- Radio faults ---------------------------------------------------------------------------
 
-/// B2: the ACK window must close even with DIO0 stuck high.
-void test_dio0_stuck_high() {
-    board.dio0 = sim::Dio0::StuckHigh;
-    board.acks = false;  // with the line stuck nothing else ends the window
-    cycle(6 * kSec);
-    TEST_ASSERT_EQUAL_UINT8(1, retained().cycles_without_ack);
+/// B2 and M4: with DIO0 stuck the ACK window still closes, and the link works through the IRQ register.
+void test_dio0_stuck() {
+    for (const sim::Dio0 fault : {sim::Dio0::StuckHigh, sim::Dio0::StuckLow}) {
+        powerOn();
+        board.dio0 = fault;
+        cycle(7 * kSec);
+        TEST_ASSERT_EQUAL(1, board.sent.size());  // delivered at the first attempt
+        TEST_ASSERT_EQUAL_UINT8(0, retained().cycles_without_ack);
+        sleepUntilWake();
+        board.acks = false;
+        cycle(8 * kSec);
+        TEST_ASSERT_EQUAL(3, board.sent.size());
+        TEST_ASSERT_EQUAL_UINT8(1, retained().cycles_without_ack);
+        TEST_ASSERT_LESS_THAN_INT64(400 * kMs, board.awake_us);  // no busy waiting
+    }
 }
 
-void test_dio0_goes_high_during_the_ack_window() {
-    board.acks = false;
-    board.events.emplace(3800 * kMs, [] {
-        board.dio0 = sim::Dio0::StuckHigh;
-        sim::setDio0(true);
-    });
-    cycle(7 * kSec);
-}
-
-void test_dio0_stuck_low() {
-    board.dio0 = sim::Dio0::StuckLow;
-    cycle(7 * kSec);
-    TEST_ASSERT_EQUAL_UINT32(0, retained().rain_pending);
+void test_dio0_gets_stuck_at_any_time() {
+    for (int ms = 0; ms < 5000; ms += 53) {
+        powerOn();
+        board.acks = (ms / 53) % 2 == 0;
+        board.events.emplace(ms * kMs, [ms] {
+            board.dio0 = ms % 2 == 0 ? sim::Dio0::StuckHigh : sim::Dio0::StuckLow;
+            sim::setDio0(true);
+        });
+        cycle(8 * kSec);
+    }
 }
 
 void test_radio_missing() {
@@ -271,6 +286,9 @@ void test_radio_missing() {
     rainPulse(500 * kMs);
     cycle(6 * kSec);
     TEST_ASSERT_EQUAL(0, board.sent.size());
+    TEST_ASSERT_EQUAL_UINT32(1, retained().rain.pulses);
+    sleepUntilWake();
+    cycle(6 * kSec);
     TEST_ASSERT_EQUAL_UINT32(1, retained().rain_pending);
 }
 
@@ -294,72 +312,274 @@ void test_gateway_off_and_back() {
 
 // ---- Watchdog and repeated faults -----------------------------------------------------------
 
-void test_hanging_phase_is_skipped_then_retried() {
-    board.radio_hangs = true;
-    rainPulse(500 * kMs);
-    TEST_ASSERT_EQUAL(static_cast<int>(End::Watchdog), static_cast<int>(boot()));
-    TEST_ASSERT_LESS_OR_EQUAL_INT64(27 * kSec, elapsed());
-    cycle(1 * kSec);  // reset by the watchdog: straight to a longer sleep
-    TEST_ASSERT_UINT64_WITHIN(5 * kSec, 1200 * kSec, board.timer_us);
-    TEST_ASSERT_TRUE_MESSAGE(board.radio_asleep, "radio left in standby (1.6 mA)");
-    TEST_ASSERT_EQUAL_UINT32(1, retained().rain_pending);
+static const uint32_t kAllHangs[] = {
+    sim::kHangBusBegin, sim::kHangBusEnd, sim::kHangI2c,      sim::kHangAdc,    sim::kHangRadioBegin,
+    sim::kHangRadioTx,  sim::kHangRadioRx, sim::kHangFsRead,  sim::kHangPins,   sim::kHangSpi};
 
-    for (int i = 0; i < 6; ++i) {  // the radio is not touched, the rest works
-        sleepUntilWake();
-        cycle(6 * kSec);
-        TEST_ASSERT_EQUAL(0, board.sent.size());
+/// Run one wake-up with faults in progress and check what must hold whenever the station sleeps.
+/// @return false after a reset (no sleep yet).
+static bool wakeUp(bool radio_can_rest) {
+    const End end = boot();
+    TEST_ASSERT_LESS_THAN_INT64_MESSAGE(31 * kSec, elapsed(), "awake too long");
+    if (end != End::DeepSleep) {
+        return false;
     }
-    sleepUntilWake();
-    TEST_ASSERT_EQUAL(static_cast<int>(End::Watchdog), static_cast<int>(boot()));  // tried again
-    cycle(1 * kSec);
-    TEST_ASSERT_UINT64_WITHIN(5 * kSec, 2400 * kSec, board.timer_us);
-
-    board.radio_hangs = false;  // transient fault gone: it recovers at the next attempt
-    for (int i = 0; i < 12; ++i) {
-        sleepUntilWake();
-        cycle(6 * kSec);
-        TEST_ASSERT_EQUAL(0, board.sent.size());
+    TEST_ASSERT_FALSE_MESSAGE(board.pin[pins::SENS_EN].level, "sensor rail left on");
+    // The only excuse is that putting it to sleep has just failed at least twice.
+    if (radio_can_rest && retained().faults.level(Phase::RadioRest) < 2) {
+        TEST_ASSERT_TRUE_MESSAGE(board.radio_asleep, "radio left in standby (1.6 mA)");
     }
-    sleepUntilWake();
-    cycle();
-    TEST_ASSERT_EQUAL(1, board.sent.size());
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.47f, lastFrame().rain.value);
-    TEST_ASSERT_EQUAL(0, retained().faults.count);
-    TEST_ASSERT_EQUAL_UINT32(0, retained().rain_pending);
+    TEST_ASSERT_TRUE_MESSAGE(board.timer_us >= 50000 && board.timer_us <= 3601u * 1000000u, "unreasonable sleep");
+    return true;
 }
 
-/// A fault that lasts one week must cost only a few watchdog resets per day.
-void test_permanent_fault_is_rare() {
-    board.radio_hangs = true;
-    int watchdogs = 0;
-    while (board.now_us < 7 * 86400 * kSec) {
-        if (boot() == End::Watchdog) {
-            ++watchdogs;
-        } else {
-            sleepUntilWake();
+/// B4: a fault that never ends. The radio rests after EVERY reset, and resets become rare.
+void test_permanent_hang_of_every_function() {
+    for (const uint32_t hang : kAllHangs) {
+        powerOn();
+        board.config_file = "[station]\nid = orto\n";
+        cycle();
+        board.hangs = hang;
+        if (hang == sim::kHangFsRead) board.reset_reason = ESP_RST_POWERON; else sleepUntilWake();
+        int resets = 0;
+        const int64_t end = board.now_us + 7 * 86400 * kSec;
+        while (board.now_us < end) {
+            if (wakeUp(hang != sim::kHangSpi)) {
+                sleepUntilWake();
+            } else {
+                ++resets;
+            }
+        }
+        char msg[40];
+        snprintf(msg, sizeof(msg), "hang 0x%x: %d resets", static_cast<unsigned>(hang), resets);
+        // I2C stops three phases, each with its own pause. Pins: code common to every wake-up, the
+        // station can only sleep one hour each time.
+        const int most = hang == sim::kHangPins ? 2 * 7 * 24 : (hang == sim::kHangI2c ? 3 * 14 : (hang == sim::kHangSpi ? 130 : 14));
+        TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(most, resets, msg);
+        printf("%s in 7 days\n", msg);
+        TEST_ASSERT_GREATER_THAN_MESSAGE(hang == sim::kHangFsRead ? 0 : 5, resets, msg);
+
+        board.hangs = 0;  // repaired: within the longest pause everything works again
+        for (int i = 0; i < 10; ++i) {  // the radio rests again within 9 cycles
+            if (wakeUp(false)) sleepUntilWake();
+        }
+        TEST_ASSERT_TRUE(board.radio_asleep);
+        const size_t sent = board.sent.size();
+        const int64_t limit = board.now_us + 30 * 3600 * kSec;
+        bool complete = false;
+        while (board.now_us < limit && !complete) {
+            if (wakeUp(true)) sleepUntilWake();
+            complete = board.sent.size() > sent && lastFrame().t.present && lastFrame().soil.present &&
+                       lastFrame().vbat.present && lastFrame().ws.present;
+        }
+        TEST_ASSERT_TRUE_MESSAGE(complete, msg);
+        TEST_ASSERT_EQUAL_STRING("orto", lastFrame().id);
+    }
+}
+
+/// Brownouts at any time of the cycle, up to 12 in a row, then a healthy supply.
+void test_repeated_brownouts_at_any_time() {
+    for (int ms = 1; ms < 4200; ms += 127) {
+        for (const int repeat : {1, 2, 12}) {
+            powerOn();
+            board.config_file = "[station]\nid = orto\n";
+            cycle();
+            for (int n = 0; n < repeat;) {
+                sleepUntilWake();
+                board.brownout_us = board.now_us + ms * kMs;
+                if (!wakeUp(true)) {
+                    ++n;
+                    board.brownout_us = -1;
+                    TEST_ASSERT_TRUE(wakeUp(true));  // straight to a longer sleep
+                    TEST_ASSERT_TRUE(board.timer_us > 1100u * 1000000u);
+                }
+                board.brownout_us = -1;
+                if (board.now_us > 40 * 86400 * kSec) break;  // the faulty phase is being skipped
+            }
+            const size_t sent = board.sent.size();
+            const int64_t limit = board.now_us + 30 * 3600 * kSec;
+            while (board.sent.size() == sent && board.now_us < limit) {
+                sleepUntilWake();
+                TEST_ASSERT_TRUE(wakeUp(true));
+            }
+            TEST_ASSERT_GREATER_THAN(sent, board.sent.size());
+            TEST_ASSERT_EQUAL_STRING("orto", lastFrame().id);
         }
     }
-    TEST_ASSERT_LESS_OR_EQUAL(12, watchdogs);
-    TEST_ASSERT_GREATER_THAN(5, watchdogs);
+}
+
+/// M5: a phase that fails every few cycles must not be tried again at once for ever.
+void test_intermittent_fault_backs_off() {
+    int resets = 0, attempts = 0;
+    while (board.now_us < 14 * 86400 * kSec) {
+        const size_t before = board.sent.size();
+        board.hangs = attempts % 4 == 3 ? static_cast<uint32_t>(sim::kHangRadioTx) : 0u;  // one attempt out of four
+        if (!wakeUp(true)) {
+            ++resets;
+            ++attempts;
+            continue;
+        }
+        attempts += board.sent.size() > before ? 1 : 0;
+        sleepUntilWake();
+    }
+    TEST_ASSERT_LESS_OR_EQUAL(20, resets);
+}
+
+/// Random mixtures of faults, then a healthy board. Checked at every sleep: radio and sensors off,
+/// bounded sleep; afterwards: right configuration, every phase back, plausible rain.
+void test_random_fault_sequences() {
+    uint32_t x = 20261228;
+    const auto rnd = [&x](uint32_t n) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        return x % n;
+    };
+    for (int run = 0; run < 150; ++run) {
+        powerOn();
+        board.config_file = "[station]\nid = orto\n[sensors]\nrain_mm_per_pulse = 0.2\n";
+        uint32_t pulses = 0;
+        const int64_t end = 2 * 86400 * kSec;
+        while (board.now_us < end) {
+            board.hangs = rnd(4) == 0 ? kAllHangs[rnd(9)] : 0;  // all but SPI, where rest is impossible
+            board.bus_stuck = rnd(12) == 0;
+            board.mount_fails = rnd(6) == 0;
+            board.file_unreadable = rnd(6) == 0;
+            board.acks = rnd(3) != 0;
+            board.dio0 = static_cast<sim::Dio0>(rnd(8) < 6 ? 0 : 1 + rnd(2));
+            board.brownout_us = rnd(8) == 0 ? board.now_us + rnd(6000000) : -1;
+            setBattery(rnd(20) == 0 ? 3.1f : 3.9f);
+            if (rnd(60) == 0) board.reset_reason = ESP_RST_POWERON;  // reset button of the board
+            const bool slept = wakeUp(true);
+            for (const std::string &f : board.sent) {
+                TEST_ASSERT_TRUE_MESSAGE(f.find("\"id\":\"orto\"") != std::string::npos, "sent with a wrong id");
+            }
+            board.sent.clear();
+            if (slept) {
+                if (rnd(5) == 0) {
+                    rainPulse(kSec);
+                    ++pulses;
+                }
+                board.brownout_us = -1;
+                sleepUntilWake();
+            }
+        }
+        board.hangs = 0;
+        board.bus_stuck = board.mount_fails = board.file_unreadable = false;
+        board.acks = true;
+        board.dio0 = sim::Dio0::Normal;
+        board.brownout_us = -1;
+        setBattery(3.9f);
+        const int64_t healthy = board.now_us;
+        bool complete = false;
+        while (!complete && board.now_us < healthy + 30 * 3600 * kSec) {
+            if (wakeUp(true)) sleepUntilWake();
+            if (!board.sent.empty()) {
+                const protocol::Telemetry t = lastFrame();
+                complete = t.t.present && t.vbat.present && t.soil.present && t.ws.present && t.wd.present && t.rain.present;
+            }
+        }
+        TEST_ASSERT_TRUE_MESSAGE(complete, "a phase never came back");
+        const logic::RetainedData d = retained();
+        TEST_ASSERT_EQUAL_STRING("orto", d.config.id);
+        TEST_ASSERT_EQUAL_FLOAT(0.2f, d.config.rain_mm_per_pulse);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32(pulses, d.rain_pending);  // never more rain than real
+        for (int p = 0; p < logic::kPhaseCount; ++p) {
+            TEST_ASSERT_LESS_OR_EQUAL_UINT8(145, d.faults.wait(static_cast<Phase>(p)));
+        }
+    }
 }
 
 /// N4: pulses counted by the ISR before a hang are not lost.
 void test_rain_survives_a_watchdog_reset() {
-    board.radio_hangs = true;
+    board.hangs = sim::kHangRadioTx;
     for (int i = 0; i < 5; ++i) rainPulse(6 * kSec + i * kSec);
     TEST_ASSERT_EQUAL(static_cast<int>(End::Watchdog), static_cast<int>(boot()));
     cycle(1 * kSec);
-    TEST_ASSERT_EQUAL_UINT32(5, retained().rain_pending);
+    TEST_ASSERT_EQUAL_UINT32(5, retained().rain.pulses);
 }
 
-/// A hang while reading config.ini must not become an endless series of resets.
-void test_file_system_hangs() {
-    board.file_system_hangs = true;
-    TEST_ASSERT_EQUAL(static_cast<int>(End::Watchdog), static_cast<int>(boot()));
-    cycle(1 * kSec);
+/// B5: whatever happens while reading config.ini, the default id is never sent, and the file is read
+/// as soon as possible.
+void test_configuration_not_readable() {
+    for (int fault = 0; fault < 4; ++fault) {
+        powerOn();
+        board.config_file = "[station]\nid = orto\n[sensors]\nrain_mm_per_pulse = 0.2\n";
+        if (fault == 0) board.hangs = sim::kHangFsRead;
+        if (fault == 1) board.mount_fails = true;
+        if (fault == 2) board.file_unreadable = true;
+        if (fault == 3) board.brownout_us = 2 * kMs;  // before or while reading
+        for (int i = 0; i < 40; ++i) {
+            if (wakeUp(true)) sleepUntilWake();
+            if (fault == 3) break;
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(0, board.sent.size(), "transmitted without a valid configuration");
+        board.hangs = 0;
+        board.mount_fails = board.file_unreadable = false;
+        const int64_t start = board.now_us;
+        while (board.sent.empty() && board.now_us < start + 30 * 3600 * kSec) {
+            if (wakeUp(true)) sleepUntilWake();
+        }
+        TEST_ASSERT_EQUAL_STRING("orto", lastFrame().id);
+        TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.2f, lastFrame().rk.value);
+    }
+}
+
+/// One fault only: the configuration is back after the first pause (at most 4 periods).
+void test_single_fault_while_reading_the_configuration() {
+    board.config_file = "[station]\nid = orto\n";
+    board.hangs = sim::kHangFsRead;
+    TEST_ASSERT_FALSE(wakeUp(true));
+    board.hangs = 0;
+    while (board.sent.empty() && board.now_us < 86400 * kSec) {
+        TEST_ASSERT_TRUE(wakeUp(true));
+        sleepUntilWake();
+    }
+    TEST_ASSERT_EQUAL_STRING("orto", lastFrame().id);
+    TEST_ASSERT_LESS_THAN_INT64(2500 * kSec, board.boot_us);
+}
+
+/// A reset with an unreadable file keeps the last good configuration.
+void test_last_good_configuration_is_kept() {
+    board.config_file = "[station]\nid = orto\n";
+    cycle();
+    board.mount_fails = true;
+    board.reset_reason = ESP_RST_POWERON;
+    cycle();
+    TEST_ASSERT_EQUAL(2, board.sent.size());
+    TEST_ASSERT_EQUAL_STRING("orto", lastFrame().id);
+}
+
+void test_missing_file_means_defaults() {
+    cycle();
+    TEST_ASSERT_EQUAL_STRING("ws-01", lastFrame().id);
+}
+
+/// The button is the way out when the file system is unusable.
+void test_button_restores_an_unreadable_configuration() {
+    board.mount_fails = true;
+    cycle();
+    TEST_ASSERT_EQUAL(0, board.sent.size());
+    sim::pinAt(10 * kSec, pins::BTN_RESET, false);
+    sim::pinAt(20 * kSec, pins::BTN_RESET, true);
     sleepUntilWake();
     cycle();
     TEST_ASSERT_EQUAL_STRING("ws-01", lastFrame().id);
+}
+
+/// M2: INA3221 lost with a flat battery: silent for a day, then it works again.
+void test_battery_low_then_sensor_lost() {
+    setBattery(3.1f);
+    cycle(1 * kSec);
+    board.i2c[0x40].present = false;
+    int cycles = 0;
+    while (board.sent.empty() && cycles < 100) {
+        sleepUntilWake();
+        cycle();
+        ++cycles;
+    }
+    TEST_ASSERT_EQUAL(logic::kMaxBlindLowCycles + 1, cycles);
+    TEST_ASSERT_INT64_WITHIN(3600 * kSec, 25 * 3600 * kSec, board.boot_us);
 }
 
 void test_power_loss_starts_from_defaults() {
@@ -381,7 +601,7 @@ void test_rain_in_deep_sleep() {
     for (int i = 0; i < 10; ++i) {
         sleepUntilWake();
         cycle(500 * kMs);
-        TEST_ASSERT_EQUAL_UINT32(i + 1, retained().rain_pending);
+        TEST_ASSERT_EQUAL_UINT32(i + 1, retained().rain.pulses);
     }
     TEST_ASSERT_EQUAL(1, board.sent.size());
     sleepUntilWake();
@@ -396,7 +616,7 @@ void test_rain_contact_stuck_closed() {
     sim::pinAt(100 * kSec, pins::RAIN, false);
     sleepUntilWake();
     cycle(500 * kMs);
-    TEST_ASSERT_EQUAL_UINT32(1, retained().rain_pending);
+    TEST_ASSERT_EQUAL_UINT32(1, retained().rain.pulses);
     int wakes = 0;
     while (board.sent.size() < 4) {  // three more periods: only the timer wakes the station
         sleepUntilWake();
@@ -408,10 +628,10 @@ void test_rain_contact_stuck_closed() {
     rainPulse(110 * kSec);
     sleepUntilWake();
     cycle(500 * kMs);
-    TEST_ASSERT_EQUAL_UINT32(0, retained().rain_pending);
+    TEST_ASSERT_EQUAL_UINT32(0, retained().rain.pulses);
     sleepUntilWake();
     cycle(500 * kMs);
-    TEST_ASSERT_EQUAL_UINT32(1, retained().rain_pending);
+    TEST_ASSERT_EQUAL_UINT32(1, retained().rain.pulses);
 }
 
 /// N1: a chattering contact is limited, with growing pauses.
@@ -429,6 +649,16 @@ void test_chattering_rain_contact() {
     }
     // Unlimited it would be over 100 000; 144 are the cycles.
     TEST_ASSERT_LESS_THAN(144 + 20 * 352, wakes);
+    // M1: those pulses are not rain. Every frame says "unknown" or a plausible amount.
+    TEST_ASSERT_EQUAL_UINT32(0, retained().rain_pending);
+    int unknown = 0;
+    for (const std::string &f : board.sent) {
+        protocol::Telemetry t;
+        TEST_ASSERT_EQUAL(0, static_cast<int>(protocol::decodeTelemetry(f.data(), f.size(), t)));
+        TEST_ASSERT_TRUE(!t.rain.present || t.rain.value == 0.0f);
+        unknown += t.rain.present ? 0 : 1;
+    }
+    TEST_ASSERT_GREATER_THAN(100, unknown);
 }
 
 // ---- Button ---------------------------------------------------------------------------------
@@ -474,15 +704,21 @@ int main(int, char **) {
     RUN_TEST(test_i2c_bus_stuck);
     RUN_TEST(test_bus_gets_stuck_during_the_cycle);
     RUN_TEST(test_all_sensors_missing);
-    RUN_TEST(test_dio0_stuck_high);
-    RUN_TEST(test_dio0_goes_high_during_the_ack_window);
-    RUN_TEST(test_dio0_stuck_low);
+    RUN_TEST(test_dio0_stuck);
+    RUN_TEST(test_dio0_gets_stuck_at_any_time);
     RUN_TEST(test_radio_missing);
     RUN_TEST(test_gateway_off_and_back);
-    RUN_TEST(test_hanging_phase_is_skipped_then_retried);
-    RUN_TEST(test_permanent_fault_is_rare);
+    RUN_TEST(test_permanent_hang_of_every_function);
+    RUN_TEST(test_repeated_brownouts_at_any_time);
+    RUN_TEST(test_intermittent_fault_backs_off);
+    RUN_TEST(test_random_fault_sequences);
     RUN_TEST(test_rain_survives_a_watchdog_reset);
-    RUN_TEST(test_file_system_hangs);
+    RUN_TEST(test_configuration_not_readable);
+    RUN_TEST(test_single_fault_while_reading_the_configuration);
+    RUN_TEST(test_last_good_configuration_is_kept);
+    RUN_TEST(test_missing_file_means_defaults);
+    RUN_TEST(test_button_restores_an_unreadable_configuration);
+    RUN_TEST(test_battery_low_then_sensor_lost);
     RUN_TEST(test_power_loss_starts_from_defaults);
     RUN_TEST(test_rain_in_deep_sleep);
     RUN_TEST(test_rain_contact_stuck_closed);

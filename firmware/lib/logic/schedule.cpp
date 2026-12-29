@@ -47,16 +47,20 @@ uint32_t rainWakeLimit(uint32_t period_s, float mm_per_pulse) {
     return n > static_cast<float>(kMinRainWakeLimit) ? static_cast<uint32_t>(n) : kMinRainWakeLimit;
 }
 
-void RainStorm::newPeriod(uint32_t limit) {
+bool RainPeriod::close(uint32_t limit, uint32_t &confirmed) {
+    bool valid = false;
     if (blocked > 0) {
         --blocked;
-    } else if (wakes >= limit) {
+    } else if (wakes >= limit || pulses >= limit) {
         level = level < 5 ? level + 1 : 5;
         blocked = static_cast<uint8_t>((1U << (level - 1)) - 1);
     } else {
         level = 0;
+        valid = true;
     }
-    wakes = 0;
+    confirmed = valid ? pulses : 0;
+    pulses = wakes = 0;
+    return valid;
 }
 
 uint32_t txTimeoutMs(float airtime_ms) {

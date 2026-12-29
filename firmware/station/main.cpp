@@ -47,6 +47,10 @@ namespace {
 constexpr uint32_t kWatchdogMarginMs = 10000;
 /// Button press that restores the default configuration.
 constexpr uint32_t kResetHoldUs = 3000000;
+/// Consecutive faults outside every phase after which the station only sleeps.
+constexpr uint8_t kBareSleepLevel = 3;
+/// Watchdog until the configuration is known.
+constexpr uint32_t kBootWatchdogMs = 30000;
 /// Longest wait for the rain contact to open before treating it as stuck.
 constexpr int64_t kRainReleaseUs = 300000;
 /// Interval between vane readings while the wind is being sampled.
@@ -66,6 +70,8 @@ using logic::Phase;
 
 /// End of the cycle in esp_timer time (D-033); no limit outside the cycle.
 int64_t g_cycle_deadline_us = INT64_MAX;
+/// This wake-up ran a cycle: its good runs still have to be recorded.
+bool g_cycle_ran = false;
 /// The current press was already served, or lasts since the previous sleep.
 bool g_button_served = false;
 
@@ -92,7 +98,7 @@ int64_t rtcNowUs() {
 
 /// Move the pulses counted by the ISR into the retained counter and save the state.
 void commitState() {
-    logic::addRainPulses(g_state, g_rain.take());
+    g_state.rain.pulses += g_rain.take();
     logic::saveRetained(g_block, g_state);
 }
 
@@ -112,33 +118,37 @@ int64_t beforeCycleDeadline(int64_t t) {
     return t < g_cycle_deadline_us ? t : g_cycle_deadline_us;
 }
 
-/// Blame the phase in progress if the software deadline has passed; further phases do not start.
 bool cycleExpired() {
-    if (esp_timer_get_time() < g_cycle_deadline_us) {
-        return false;
-    }
-    if (g_state.faults.phase != Phase::None) {
-        LOG("cycle deadline missed in phase %d\n", static_cast<int>(g_state.faults.phase));
-        logic::faultOccurred(g_state.faults);
-        commitState();
-    }
-    return true;
+    return esp_timer_get_time() >= g_cycle_deadline_us;
 }
 
 /**
- * @brief Declare the phase about to start, in RTC memory: after a watchdog reset it is the culprit.
- * @return false if the phase must be skipped (previous faults or no time left).
+ * @brief Run one phase, unless it is being skipped or the cycle is out of time.
+ *
+ * The phase is recorded in RTC memory before it starts: if it blocks the station, the next boot knows
+ * the culprit. A phase that ends after the software deadline counts as a fault too.
+ * @return true if it ran and did not exceed the deadline.
  */
-bool enterPhase(Phase p) {
+template <typename Body>
+bool runPhase(Phase p, Body body) {
     if (digitalRead(pins::BTN_RESET) == HIGH) {
         g_button_served = false;  // released: a new press may be served
     }
-    if (cycleExpired() || logic::isSkipped(g_state.faults, p)) {
+    if (cycleExpired() || !g_state.faults.canRun(p)) {
         return false;
     }
-    g_state.faults.phase = p;
+    g_state.faults.enter(p);
     commitState();
-    return true;
+    body();
+    const bool in_time = !cycleExpired();
+    if (in_time) {
+        g_state.faults.leave();
+    } else {
+        LOG("cycle deadline missed in phase %d\n", static_cast<int>(p));
+        g_state.faults.fault();
+    }
+    commitState();
+    return in_time;
 }
 
 drivers::LoRaParams radioParams(const logic::Config &c) {
@@ -147,29 +157,30 @@ drivers::LoRaParams radioParams(const logic::Config &c) {
 }
 
 /**
- * @brief Put the radio to sleep if it may be awake (after power-on it idles at 1.6 mA).
- * @param started  begin() already succeeded in this wake-up.
+ * @brief Before every sleep: the radio must be in sleep mode (standby draws 1.6 mA).
+ *
+ * The flag is cleared before each use of the radio and set only when the chip confirms the mode, so
+ * a reset at any moment leads here again. RadioLib is not involved: it may be what blocked.
  */
-void ensureRadioAsleep(bool started) {
-    if (!started && g_state.radio_asleep != 0) {
-        return;
+void restRadio() {
+    if (g_state.radio_asleep == 0) {
+        runPhase(Phase::RadioRest, [] {
+            g_radio.initPins();
+            g_state.radio_asleep = g_radio.forceSleep() ? 1 : 0;
+        });
     }
-    if (logic::isSkipped(g_state.faults, Phase::Radio)) {
-        // It blocked the station: no driver, only one attempt with a single register write. The flag
-        // is saved first, so that even a hang here cannot repeat.
-        if (g_state.radio_sleep_forced == 0) {
-            g_state.radio_sleep_forced = 1;
-            commitState();
-            g_radio.forceSleep();
-        }
-        return;
+}
+
+/// Close I2C and switch the sensors off, whatever happened before.
+void railOff() {
+    if (g_rail.busOpen()) {
+        g_state.faults.enter(Phase::Bus);  // never skipped: an open bus must be closed
+        commitState();
+        g_rail.off();
+        g_state.faults.leave();
+    } else {
+        g_rail.off();
     }
-    g_state.faults.phase = Phase::Radio;
-    commitState();
-    const bool ready = started || g_radio.begin(radioParams(g_state.config));
-    g_state.radio_asleep = (ready && g_radio.sleep()) ? 1 : 0;
-    g_state.radio_sleep_forced = 0;
-    g_state.faults.phase = Phase::None;
 }
 
 /// Park ANEMO according to the configured pull-up (jumper JP4).
@@ -204,18 +215,26 @@ void serveButton() {
     if (!buttonHeld()) {
         return;
     }
-    const bool saved = drivers::restoreDefaultConfig(g_state.config);
-    LOG("defaults restored, saved %d\n", saved);
-    (void)saved;
-    applyAnemoPullUp();
+    // The user asked for the defaults: they are valid even if the file cannot be written.
+    g_state.config = logic::Config{};
+    g_state.config_valid = 1;
+    g_state.config_pending = 0;
     g_state.next_cycle_us = 0;  // cycle due now: visible confirmation on the gateway
     g_state.sleep_limit_s = logic::effectivePeriodS(g_state.config);
+    applyAnemoPullUp();
+    runPhase(Phase::Config, [] {
+        logic::Config written;
+        const bool saved = drivers::restoreDefaultConfig(written);
+        LOG("defaults restored, saved %d\n", saved);
+        (void)saved;
+    });
 }
 
 /// End of every path: schedule the wake-up sources and enter deep sleep.
-[[noreturn]] void enterDeepSleep(bool radio_started) {
-    g_rail.off();
-    ensureRadioAsleep(radio_started);
+[[noreturn]] void enterDeepSleep() {
+    g_cycle_deadline_us = INT64_MAX;  // what follows must run even after a missed deadline
+    railOff();
+    restRadio();
     g_radio.holdForDeepSleep();
     g_rail.holdOff();
 
@@ -237,9 +256,12 @@ void serveButton() {
     const bool button_low = digitalRead(pins::BTN_RESET) == LOW;
     const logic::WakePlan plan = logic::planWake(
         g_rain.isLow(), rain_counted, button_low,
-        g_state.storm.allowed(logic::rainWakeLimit(g_state.sleep_limit_s, g_state.config.rain_mm_per_pulse)));
+        g_state.rain.wakeAllowed(logic::rainWakeLimit(g_state.sleep_limit_s, g_state.config.rain_mm_per_pulse)));
     g_state.rain_low_at_sleep = plan.rain_low_at_sleep ? 1 : 0;
     g_state.button_low_at_sleep = plan.button_low_at_sleep ? 1 : 0;
+    if (g_cycle_ran) {
+        g_state.faults.cycleEnd();
+    }
     commitState();
 
     // ANEMO is never a deep-sleep wake-up source (D-020).
@@ -256,7 +278,7 @@ void serveButton() {
     const int64_t sleep_us = logic::residualSleepUs(g_state.next_cycle_us, rtcNowUs(), g_state.sleep_limit_s);
     esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(sleep_us));
     LOG("sleep %ld ms, wake mask 0x%lx, rain pending %lu\n", static_cast<long>(sleep_us / 1000),
-        static_cast<unsigned long>(mask), static_cast<unsigned long>(g_state.rain_pending));
+        static_cast<unsigned long>(mask), static_cast<unsigned long>(g_state.rain_pending + g_state.rain.pulses));
 #if CORE_DEBUG_LEVEL > 0
     Serial.flush();
 #endif
@@ -308,66 +330,77 @@ WindResult sampleWind(const logic::Config &c, bool bus_ok) {
     return w;
 }
 
+/// Fill the electrical fields from one INA3221 reading.
+void setPower(protocol::Telemetry &t, const drivers::Ina3221Reading &ina, float shunt_mohm) {
+    // Spec 01: CH1 load, CH2 battery, CH3 panel.
+    // Below 1 V a channel is not wired: with a flat cell the station would be off.
+    const float volts = logic::ina3221BusVolts(ina.bus[1]);
+    const bool battery_ok = volts > 1.0f;
+    const bool load_ok = logic::ina3221BusVolts(ina.bus[0]) > 1.0f;
+    const float charge_ma = logic::ina3221CurrentMa(ina.shunt[1], shunt_mohm);
+    const float load_ma = logic::ina3221CurrentMa(ina.shunt[0], shunt_mohm);
+    if (battery_ok) {
+        t.vbat.set(volts);
+        t.soc.set(logic::batterySoc(volts));
+    }
+    if (load_ok) {
+        t.iload.set(load_ma);
+    }
+    float net_ma = 0.0f;
+    if (logic::batteryCurrentMa(battery_ok, charge_ma, load_ok, load_ma, net_ma)) {
+        t.ibat.set(net_ma);
+    }
+    t.ipan.set(logic::ina3221CurrentMa(ina.shunt[2], shunt_mohm));
+}
+
 /**
  * @brief Read every sensor into the frame; missing ones are left out.
- * @return false if the battery is too low to go on (the rail is then already off).
+ * @return false if the battery is too low to go on.
  */
 bool measure(protocol::Telemetry &t) {
     const logic::Config &c = g_state.config;
     g_rail.on();
     g_sleeper.sleepUntil(esp_timer_get_time() + drivers::kRailSettleUs);
-    const bool bus_ok = g_rail.beginBus();
+    bool bus_ok = false;
+    runPhase(Phase::Bus, [&] { bus_ok = g_rail.beginBus(); });
 
-    const bool ina_ok = bus_ok && enterPhase(Phase::Ina) && drivers::startIna3221();
-    logic::Bme280Values bme;
-    // About 15 ms: the INA3221 averages meanwhile.
-    if (bus_ok && enterPhase(Phase::Bme) && drivers::readBme280(bme)) {
+    bool ina_ok = false;
+    if (bus_ok) {
+        runPhase(Phase::Ina, [&] { ina_ok = drivers::startIna3221(); });
+        logic::Bme280Values bme;  // about 15 ms: the INA3221 averages meanwhile
+        runPhase(Phase::Bme, [&] { drivers::readBme280(bme); });
         if (bme.t_ok) t.t.set(bme.t);
         if (bme.rh_ok) t.rh.set(bme.rh);
         if (bme.p_ok) t.p.set(bme.p);
     }
-    drivers::Ina3221Reading ina;
-    if (ina_ok && enterPhase(Phase::Ina) && drivers::readIna3221(ina)) {
-        // Spec 01: CH1 load, CH2 battery, CH3 panel.
-        // Below 1 V a channel is not wired: with a flat cell the station would be off.
-        const float volts = logic::ina3221BusVolts(ina.bus[1]);
-        const bool battery_ok = volts > 1.0f;
-        const bool load_ok = logic::ina3221BusVolts(ina.bus[0]) > 1.0f;
-        const float charge_ma = logic::ina3221CurrentMa(ina.shunt[1], c.shunt_mohm);
-        const float load_ma = logic::ina3221CurrentMa(ina.shunt[0], c.shunt_mohm);
-        if (battery_ok) {
-            t.vbat.set(volts);
-            t.soc.set(logic::batterySoc(volts));
-        }
-        if (load_ok) {
-            t.iload.set(load_ma);
-        }
-        float net_ma = 0.0f;
-        if (logic::batteryCurrentMa(battery_ok, charge_ma, load_ok, load_ma, net_ma)) {
-            t.ibat.set(net_ma);
-        }
-        t.ipan.set(logic::ina3221CurrentMa(ina.shunt[2], c.shunt_mohm));
+    if (ina_ok) {
+        runPhase(Phase::Ina, [&] {
+            drivers::Ina3221Reading ina;
+            if (drivers::readIna3221(ina)) {
+                setPower(t, ina, c.shunt_mohm);
+            }
+        });
     }
-    if (logic::batteryIsLow(t.vbat.present, t.vbat.value)) {
-        g_rail.off();
+    if (logic::batteryBlocksCycle(t.vbat.present, t.vbat.value, g_state.battery_was_low, g_state.blind_low_cycles)) {
         return false;
     }
-    float soil = 0.0f;
-    const int soil_raw = enterPhase(Phase::Soil) ? drivers::readSoilRaw(pins::SOIL_ADC) : 0;
-    if (logic::soilPercent(soil_raw, c.soil_raw_dry, c.soil_raw_wet, c.soil_raw_min, soil)) {
-        t.soil.set(soil);
-    }
-    LOG("bus %d, soil raw %d, vbat %.2f\n", bus_ok, soil_raw, static_cast<double>(t.vbat.value));
-
-    if (enterPhase(Phase::Wind)) {
+    runPhase(Phase::Soil, [&] {
+        float soil = 0.0f;
+        const int raw = drivers::readSoilRaw(pins::SOIL_ADC);
+        LOG("bus %d, soil raw %d, vbat %.2f\n", bus_ok, raw, static_cast<double>(t.vbat.value));
+        if (logic::soilPercent(raw, c.soil_raw_dry, c.soil_raw_wet, c.soil_raw_min, soil)) {
+            t.soil.set(soil);
+        }
+    });
+    runPhase(Phase::Wind, [&] {
         const WindResult w = sampleWind(c, bus_ok);
         t.ws.set(w.mean_mps);
         t.wg.set(w.gust_mps);
         if (w.dir_ok) {
             t.wd.set(w.dir_deg);
         }
-    }
-    g_rail.off();
+    });
+    railOff();
     return true;
 }
 
@@ -413,48 +446,108 @@ bool deliver(const char *frame, size_t len, uint32_t seq) {
     return false;
 }
 
-/// One full measurement cycle. @return true if the radio was initialised.
-bool runCycle() {
+/**
+ * @brief Read config.ini if it has not been read since the last manual reset or power-on.
+ * @return true if the settings in use are valid: from the file, legitimate defaults (no file, or
+ *         restored with the button), or the last good ones.
+ */
+bool ensureConfig() {
+    if (g_state.config_pending != 0) {
+        drivers::LoadResult result = drivers::LoadResult::Error;
+        logic::Config loaded;
+        const bool ran = runPhase(Phase::Config, [&] {
+            logic::ConfigReport rep;
+            result = drivers::loadConfig(loaded, rep);
+            LOG("config result %d: %u ok, %u rejected (first line %u), %u unknown\n", static_cast<int>(result),
+                rep.accepted, rep.rejected, rep.first_bad_line, rep.unknown);
+        });
+        if (result != drivers::LoadResult::Error) {
+            g_state.config = loaded;
+            g_state.config_valid = 1;
+            g_state.config_pending = 0;
+            applyAnemoPullUp();
+        } else if (ran) {  // an error without a hang: same growing pause
+            g_state.faults.enter(Phase::Config);
+            g_state.faults.fault();
+        }
+        commitState();
+    }
+    return g_state.config_valid != 0;
+}
+
+/// Measure, send, wait for the ACK.
+void runCycle(bool rain_known) {
     protocol::Telemetry t;
     if (!measure(t)) {
         LOG("low battery: no transmission, sleeping 1 h\n");
         g_state.sleep_limit_s = logic::kLowBatterySleepS;
         g_state.next_cycle_us = rtcNowUs() + static_cast<int64_t>(logic::kLowBatterySleepS) * 1000000;
-        return false;
+        return;
     }
 
     snprintf(t.id, sizeof(t.id), "%s", g_state.config.id);
     snprintf(t.fw, sizeof(t.fw), "%s", FW_VERSION);
     g_state.seq = logic::nextSeq(g_state.seq);
     t.seq = g_state.seq;
-    commitState();
-    // Pulses arriving from now on belong to the next frame.
+    // Only closed periods: pulses of this cycle belong to the next frame.
     const float rk = g_state.config.rain_mm_per_pulse;
-    const logic::RainReport rain = logic::makeRainReport(g_state.rain_pending, g_state.rain_count, rk);
-    t.rain.set(rain.mm);
+    logic::RainReport rain = logic::makeRainReport(g_state.rain_pending, g_state.rain_count, rk);
     t.rc.set(rain.rc);
     t.rk.set(rk);
+    if (rain_known) {
+        t.rain.set(rain.mm);
+    } else {
+        rain.pulses = 0;  // "rain" is omitted: whatever is pending must be sent again
+    }
 
     char frame[protocol::kMaxPayloadBytes + 1];
     const size_t len = protocol::encodeTelemetry(t, frame, sizeof(frame));
     LOG("%s\n", frame);
-    if (!enterPhase(Phase::Radio)) {
-        return false;
+    if (len == 0) {
+        return;
     }
-    g_state.radio_asleep = 0;
+    runPhase(Phase::Radio, [&] {
+        g_state.radio_asleep = 0;
+        commitState();
+        if (!g_radio.begin(radioParams(g_state.config))) {
+            LOG("radio error %d\n", g_radio.lastError());
+            return;
+        }
+        if (deliver(frame, len, t.seq)) {
+            g_state.rain_pending = logic::rainPendingAfterAck(g_state.rain_pending, rain.pulses);
+            g_state.cycles_without_ack = 0;
+        } else if (g_state.cycles_without_ack < UINT8_MAX) {
+            ++g_state.cycles_without_ack;
+        }
+    });
+}
+
+/// Close the rain period, run whatever can run and schedule the next cycle.
+void startCycle(int64_t now) {
+    const uint32_t limit = logic::rainWakeLimit(g_state.sleep_limit_s, g_state.config.rain_mm_per_pulse);
+    uint32_t confirmed = 0;
+    g_state.rain.pulses += g_rain.take();
+    const bool rain_known = g_state.rain.close(limit, confirmed);
+    g_state.rain_pending += confirmed;
+    g_state.rain_count = static_cast<uint16_t>(g_state.rain_count + confirmed);
+
+    g_state.faults.cycleStart();
+    g_cycle_ran = true;
     commitState();
-    if (len == 0 || !g_radio.begin(radioParams(g_state.config))) {
-        LOG("radio error %d\n", g_radio.lastError());
-        return false;
-    }
-    if (deliver(frame, len, t.seq)) {
-        g_state.rain_pending = logic::rainPendingAfterAck(g_state.rain_pending, rain.pulses);
-        g_state.cycles_without_ack = 0;
-    } else if (g_state.cycles_without_ack < UINT8_MAX) {
-        ++g_state.cycles_without_ack;
-    }
+    const bool config_ok = ensureConfig();
+
+    const uint32_t period_s = logic::effectivePeriodS(g_state.config);
+    const uint32_t deadline_ms = logic::cycleDeadlineMs(g_state.config);
+    startWatchdog(deadline_ms + kWatchdogMarginMs);
+    g_cycle_deadline_us = esp_timer_get_time() + static_cast<int64_t>(deadline_ms) * 1000;
+    g_state.next_cycle_us = logic::nextDeadline(g_state.next_cycle_us, now, period_s);
+    g_state.sleep_limit_s = period_s;
     commitState();
-    return true;
+    if (config_ok) {
+        runCycle(rain_known);
+    } else {
+        LOG("configuration unknown: no transmission\n");
+    }
 }
 
 /// Reset caused by a fault: skip the cycle and sleep, so that a fault cannot loop.
@@ -480,6 +573,7 @@ void setup() {
     // Before anything else: GPIO6 (SDA) has its pull-up on after reset (datasheet table 2-1, note 5)
     // and would feed 3V3_SW through the protection diodes.
     g_rail.init();
+    startWatchdog(kBootWatchdogMs);
 
     // Wake-up information: it is cleared by the next (light) sleep.
     const esp_reset_reason_t reason = esp_reset_reason();
@@ -489,20 +583,35 @@ void setup() {
     // the register. On the ESP32-C6 the LP GPIO number equals the GPIO number (0-7).
     const uint32_t ext1 = (causes & (1U << ESP_SLEEP_WAKEUP_EXT1)) != 0 ? rtc_hal_ext1_get_wakeup_status() : 0;
 
-#if CORE_DEBUG_LEVEL == 0
-    drivers::disableUart0();
-#endif
-    g_radio.initPins();
-
     const bool retained_ok = logic::loadRetained(g_block, g_state);
-    startWatchdog(logic::cycleDeadlineMs(g_state.config) + kWatchdogMarginMs);
     const uint32_t interrupted_pulses = g_rain_mirror.recover();
     if (retained_ok) {
-        logic::addRainPulses(g_state, interrupted_pulses);  // counted before a watchdog reset
+        g_state.rain.pulses += interrupted_pulses;  // counted before a watchdog reset
     } else {
         // A random start tells the gateway that the counter restarted, see RainTracker.
         g_state.rain_count = static_cast<uint16_t>(esp_random());
     }
+    const bool faulty = isFaultReset(reason);
+    if (faulty) {
+        const Phase culprit = g_state.faults.current();
+        g_state.faults.fault();
+        const uint8_t level = g_state.faults.level(culprit);
+        const uint32_t period_s = logic::effectivePeriodS(g_state.config);
+        g_state.sleep_limit_s = logic::faultSleepS(level, period_s);
+        g_state.next_cycle_us = logic::nextDeadline(0, rtcNowUs(), g_state.sleep_limit_s);
+        logic::saveRetained(g_block, g_state);
+        if (culprit == Phase::Boot && level >= kBareSleepLevel) {
+            // The common code itself keeps failing: touch nothing but the radio, try again in a while.
+            restRadio();
+            esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(g_state.sleep_limit_s) * 1000000);
+            esp_deep_sleep_start();
+        }
+    }
+
+#if CORE_DEBUG_LEVEL == 0
+    drivers::disableUart0();
+#endif
+    g_radio.initPins();
     // Parked at every boot, so every path to deep sleep (rain, low battery, fault, or a watchdog
     // reset in the middle of the wind window) finds it so; sampleWind() parks it again.
     applyAnemoPullUp();
@@ -511,9 +620,8 @@ void setup() {
     g_sleeper.add(&g_rain);
     const bool rain_wake = (ext1 & (1U << pins::RAIN)) != 0;
     if (from_deep_sleep && retained_ok) {
-        logic::addRainPulses(g_state, logic::rainPulsesAtBoot(rain_wake, g_rain.lowCounted(),
-                                                              g_state.rain_low_at_sleep != 0));
-        g_state.storm.wakes += rain_wake ? 1 : 0;
+        g_state.rain.pulses += logic::rainPulsesAtBoot(rain_wake, g_rain.lowCounted(), g_state.rain_low_at_sleep != 0);
+        g_state.rain.wakes += rain_wake ? 1 : 0;
     }
     gpio_hold_dis(static_cast<gpio_num_t>(pins::BTN_RESET));
     pinMode(pins::BTN_RESET, INPUT);
@@ -524,62 +632,29 @@ void setup() {
     LOG("\nstation fw %s, reset %d, causes 0x%lx, ext1 0x%lx, retained %d\n", FW_VERSION, static_cast<int>(reason),
         static_cast<unsigned long>(causes), static_cast<unsigned long>(ext1), retained_ok);
 
-    if (!from_deep_sleep) {
+    if (!from_deep_sleep && !faulty) {  // power-on, reset button of the board, new firmware
+        g_state.config_pending = 1;
+        g_state.faults = logic::FaultGuard{};  // someone is working on it: try everything again
         g_state.radio_asleep = 0;
+        g_state.next_cycle_us = 0;
     }
-    // After a fault the retained configuration is kept: reading the file again could be what hangs.
-    if (!retained_ok || (!from_deep_sleep && !isFaultReset(reason))) {
-        g_state.radio_asleep = 0;
-        commitState();  // so that a hang here finds valid defaults at the next boot
-        logic::ConfigReport rep;
-        const bool found = drivers::loadConfig(g_state.config, rep);
-        LOG("config %s: %u ok, %u rejected (first line %u), %u unknown\n", found ? "loaded" : "missing, defaults",
-            rep.accepted, rep.rejected, rep.first_bad_line, rep.unknown);
-        (void)found;
-        applyAnemoPullUp();
-        startWatchdog(logic::cycleDeadlineMs(g_state.config) + kWatchdogMarginMs);
-    }
-    const uint32_t period_s = logic::effectivePeriodS(g_state.config);
     commitState();
 
     const bool button_wake = (ext1 & (1U << pins::BTN_RESET)) != 0;
     const bool new_press = logic::isNewPress(button_wake, digitalRead(pins::BTN_RESET) == LOW,
                                              g_state.button_low_at_sleep != 0);
     g_button_served = !new_press;
-
-    if (isFaultReset(reason)) {
-        logic::faultOccurred(g_state.faults);
-        LOG("fault %u, phases to skip 0x%x\n", g_state.faults.count, g_state.faults.skip_mask);
-        g_state.sleep_limit_s = logic::faultSleepS(g_state.faults, period_s);
-        g_state.next_cycle_us = logic::nextDeadline(0, rtcNowUs(), g_state.sleep_limit_s);
-        enterDeepSleep(false);
+    if (faulty) {  // no cycle: a fault cannot loop
+        enterDeepSleep();
     }
     if (new_press) {
         serveButton();
     }
-
-    bool radio_started = false;
     const int64_t now = rtcNowUs();
-    if (!from_deep_sleep || logic::isCycleDue(now, g_state.next_cycle_us, g_state.sleep_limit_s)) {
-        const uint32_t ended_period_s = g_state.sleep_limit_s;
-        g_state.sleep_limit_s = logic::effectivePeriodS(g_state.config);
-        g_state.next_cycle_us = logic::nextDeadline(g_state.next_cycle_us, now, g_state.sleep_limit_s);
-        // The limit of the period that ends now: sleep_limit_s has just been restored.
-        g_state.storm.newPeriod(logic::rainWakeLimit(ended_period_s, g_state.config.rain_mm_per_pulse));
-        logic::faultCycleStart(g_state.faults);
-        commitState();
-        g_cycle_deadline_us =
-            esp_timer_get_time() + static_cast<int64_t>(logic::cycleDeadlineMs(g_state.config)) * 1000;
-        radio_started = runCycle();
-        if (!cycleExpired()) {
-            logic::faultCycleOk(g_state.faults);
-        } else {
-            g_state.sleep_limit_s = logic::faultSleepS(g_state.faults, g_state.sleep_limit_s);
-            g_state.next_cycle_us = logic::nextDeadline(0, rtcNowUs(), g_state.sleep_limit_s);
-        }
-        g_cycle_deadline_us = INT64_MAX;
+    if (logic::isCycleDue(now, g_state.next_cycle_us, g_state.sleep_limit_s)) {
+        startCycle(now);
     }
-    enterDeepSleep(radio_started);
+    enterDeepSleep();
 }
 
 /// Never reached: setup() always ends in deep sleep.

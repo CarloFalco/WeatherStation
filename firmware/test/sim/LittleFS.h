@@ -19,15 +19,15 @@ private:
 class LittleFSFS {
 public:
     bool begin(bool) {
-        while (sim::board.file_system_hangs) {
-            sim::advance(1000);
-        }
-        return true;
+        sim::maybeHang(sim::kHangFsRead);
+        sim::advance(5000);
+        return !sim::board.mount_fails;
     }
+    bool exists(const char *) { return !sim::board.config_file.empty(); }
     void end() {}
     File open(const char *, const char *mode) {
         const bool w = mode[0] == 'w';
-        return File(w || !sim::board.config_file.empty(), w);
+        return File(w || (!sim::board.config_file.empty() && !sim::board.file_unreadable), w);
     }
     bool rename(const char *, const char *) { return true; }
 };

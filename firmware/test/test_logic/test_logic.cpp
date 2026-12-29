@@ -144,6 +144,20 @@ void test_ina3221_conversion() {
     TEST_ASSERT_EQUAL_FLOAT(0.0f, logic::ina3221CurrentMa(0x3E80, 0.0f));
 }
 
+void test_battery_memory() {
+    uint8_t low = 0, blind = 0;
+    TEST_ASSERT_FALSE(logic::batteryBlocksCycle(false, 0.0f, low, blind));  // never known: work
+    TEST_ASSERT_TRUE(logic::batteryBlocksCycle(true, 3.2f, low, blind));
+    for (int i = 0; i < logic::kMaxBlindLowCycles; ++i) {
+        TEST_ASSERT_TRUE(logic::batteryBlocksCycle(false, 0.0f, low, blind));
+    }
+    TEST_ASSERT_FALSE(logic::batteryBlocksCycle(false, 0.0f, low, blind));
+    TEST_ASSERT_FALSE(logic::batteryBlocksCycle(false, 0.0f, low, blind));
+    TEST_ASSERT_TRUE(logic::batteryBlocksCycle(true, 3.2f, low, blind));
+    TEST_ASSERT_FALSE(logic::batteryBlocksCycle(true, 3.8f, low, blind));
+    TEST_ASSERT_FALSE(logic::batteryBlocksCycle(false, 0.0f, low, blind));
+}
+
 void test_battery_current() {
     float i = 99.0f;
     TEST_ASSERT_TRUE(logic::batteryCurrentMa(true, 120.0f, true, 20.0f, i));
@@ -324,6 +338,7 @@ int main(int, char **) {
     RUN_TEST(test_battery_soc);
     RUN_TEST(test_battery_low);
     RUN_TEST(test_ina3221_conversion);
+    RUN_TEST(test_battery_memory);
     RUN_TEST(test_battery_current);
     RUN_TEST(test_bme280_reference_values);
     RUN_TEST(test_bme280_invalid_data);

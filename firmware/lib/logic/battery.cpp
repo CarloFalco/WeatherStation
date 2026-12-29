@@ -35,6 +35,20 @@ bool batteryIsLow(bool known, float volts) {
     return known && volts < kLowBatteryV;
 }
 
+bool batteryBlocksCycle(bool known, float volts, uint8_t &was_low, uint8_t &blind) {
+    if (known) {
+        was_low = batteryIsLow(true, volts) ? 1 : 0;
+        blind = 0;
+        return was_low != 0;
+    }
+    if (was_low != 0 && blind < kMaxBlindLowCycles) {
+        ++blind;
+        return true;
+    }
+    was_low = 0;
+    return false;
+}
+
 bool batteryCurrentMa(bool charge_ok, float charge_ma, bool load_ok, float load_ma, float &net_ma) {
     if (!charge_ok || !load_ok) {
         return false;
