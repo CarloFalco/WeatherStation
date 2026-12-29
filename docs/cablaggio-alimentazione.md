@@ -1,87 +1,160 @@
-# Cablaggio di pannello, caricatore, batteria e INA3221
+# Cablaggio di pannello, batteria, INA3221, NTC e antenna
 
-Stato: `progettato`. Fonti: `docs/spec/01-elettronica.md` (Alimentazione), schema `hardware/fab/weatherstation_schema.pdf` (riquadro 8), D-016, D-021, D-036.
+Stato: `progettato`. **Nulla è stato provato su hardware.**
+Fonti: `docs/spec/01-elettronica.md`, `hardware/README.md`, `hardware/fab/weatherstation_bom.csv`, D-044, D-045, D-047 ... D-051.
+Le posizioni sulla scheda nuova sono **da completare con il PCB**.
 
-Tutti i fili di potenza arrivano ai morsetti a vite sul **bordo alto** della scheda. I collegamenti fra un pezzo e l'altro li fanno le piste:
-ogni pezzo va collegato solo al suo morsetto.
+## ⚠️ Pericoli
 
-## Morsetti, da sinistra a destra
+- **Fusibile da 2 A OBBLIGATORIO** sul filo + della batteria, il più vicino possibile alla cella (D-038, D-050). La scheda non protegge il cavo fra cella e connettore.
+- **Batteria solo su J10** (JST XH). Mai sui morsetti a vite.
+- **Misura la polarità del cavo della batteria** prima di inserirlo. I cavi già crimpati possono essere al contrario.
+- **Mai dare tensione alla radio senza antenna.**
+- **La tensione a vuoto del pannello non deve mai superare 28 V**, nemmeno col gelo.
+- **Il "-" della batteria NON è il GND della scheda.** Non unirli mai: si scavalcano le protezioni.
 
-```
-      1            2            3            4            5            6            7
-  PANNELLO      INA3221     CARICATORE   CARICATORE     INA3221     BATTERIA      INA3221
-   SOLARE         CH3        INGRESSO    USCITA BAT       CH2       (o J10)         CH1
-   +    -      IN+  IN-      +    -       +    -       IN+  IN-     +    -       IN+  IN-
-   |    |       |    |       |    |       |    |        |    |      |    |        |    |
-  pannello     canale 3     ingresso      uscita       canale 2     batteria      canale 1
-               del modulo   IN+ / IN-   BAT+ / BAT-   del modulo                 del modulo
-```
+## Che cosa si collega
 
-| N. | Rif. | Morsetto | Filo da collegare |
-|----|------|----------|-------------------|
-| 1 | J19 | + / - | pannello solare + e - |
-| 2 | J20 | IN+ / IN- | canale 3 dell'INA3221: IN+3 e IN-3 |
-| 3 | J21 | + / - | ingresso del caricatore (lato pannello) + e - |
-| 4 | J22 | + / - | uscita del caricatore (lato batteria) BAT+ e BAT- |
-| 5 | J23 | IN+ / IN- | canale 2 dell'INA3221: IN+2 e IN-2 |
-| 6 | J24 | + / - | batteria + e - (in alternativa al connettore J10) |
-| 7 | J25 | IN+ / IN- | canale 1 dell'INA3221: IN+1 e IN-1 |
+| Dove | Riferimento | Cosa | Poli |
+|------|-------------|------|------|
+| Morsetto PANNELLO | J19 | pannello solare | 1 = +, 2 = - (il "-" è il GND della scheda) |
+| Connettore JST XH | J10 | batteria | 1 = +, 2 = - |
+| Morsetto a 4 vie | J20 | fili volanti dell'INA3221 | 1 = POW, 2 = CH1, 3 = CH2, 4 = CH3 |
+| Presa RJ "INA3221" | J12 | dati e alimentazione del modulo | pin 2 GND, 3 SCL, 4 SDA, 5 VS (3V3_SW) |
+| Connettore JST PH | J26 | sonda NTC sulla cella | senza polarità |
+| U.FL oppure SMA | J27 o J28 | antenna 868 MHz | - |
 
-In più, il cavo RJ dalla presa **J12 "INA3221"** porta al modulo alimentazione e dati (VS, SDA, SCL, GND). Senza quel cavo il modulo non misura.
+Vale la **scritta** sulla scheda, non la forma della piazzola.
 
 ## Come scorre la corrente
 
 ```
- pannello + --> CH3 --> caricatore --> CH2 --+--> batteria +
-                                             |
-                                             +--> CH1 --> fusibile F1 --> scheda
+pannello -> J19 -> caricatore (U3, sulla scheda) -> [CH3] -> POW
+batteria <-> J10 <-> [CH2] <-> POW
+POW -> [CH1] -> fusibile F1 -> regolatore U2 -> 3V3
 ```
 
-| Canale | Misura |
-|--------|--------|
-| CH3 | produzione del pannello (`ipan`) |
-| CH2 | corrente che esce dal caricatore |
-| CH1 | consumo della scheda (`iload`) |
+| Canale | Misura | Campo | Segno |
+|--------|--------|-------|-------|
+| CH1 | consumo della stazione | `iload` | positivo |
+| CH2 | batteria | `ibat`, `vbat` | + carica, - scarica |
+| CH3 | corrente data dal caricatore | `ipan` = -CH3 | positivo in carica |
 
-`ibat` = CH2 - CH1: positiva se la batteria si carica, negativa se si scarica (D-028).
+`ipan` è la corrente verso la batteria, non quella del pannello. La tensione del pannello è `vp`, misurata dalla scheda.
+
+## Modulo INA3221 (CJMCU-3221 viola, foto in `docs/INA3221/`)
+
+Si usa **senza modifiche**. Restano gli shunt da 100 mΩ (R100).
+
+### Prima di collegarlo: prova col tester
+Modulo **scollegato da tutto**, tester in ohm.
+1. Cortocircuita i puntali e annota la loro resistenza.
+2. Misura POW-CH1, POW-CH2, POW-CH3.
+3. Ogni misura, tolta quella dei puntali, deve essere **circa 0,1 Ω**. Se un tester non distingue 0,1 Ω, controlla almeno la continuità.
+4. Se un canale non torna, **non collegare**.
+
+### Fili di potenza (4 fili, almeno 0,5 mm²)
+
+| Pin del modulo | Polo di J20 |
+|----------------|-------------|
+| POW | POW |
+| CH1 | CH1 |
+| CH2 | CH2 |
+| CH3 | CH3 |
+
+⚠️ I pin **"GND" accanto ai canali (e accanto a POW) NON si collegano.**
+
+### Cavo dati RJ (presa J12)
+
+| Pin RJ | Segnale | Pin del modulo |
+|--------|---------|----------------|
+| 2 | GND | GND della fila VS/SCL/SDA |
+| 3 | SCL | SCL |
+| 4 | SDA | SDA |
+| 5 | 3V3_SW | VS |
+
+Gli altri pin del modulo non si collegano. La numerazione sulla spina dipende dal cavo: controlla col tester (manuale, fase 3).
 
 ## Senza il modulo INA3221
-Lascia vuoti i morsetti 2, 5 e 7 e metti un cappuccio su **JP7** (CH3), **JP6** (CH2) e **JP5** (CH1): la stazione funziona, senza misure di energia.
-Con il modulo montato i tre ponticelli restano **aperti**: se ne dimentichi uno chiuso non si rompe nulla, ma quel canale legge circa 0.
-Usa cappucci da almeno 2 A.
 
-## Regole
-- **Fusibile da 3 A OBBLIGATORIO** in un portafusibile sul filo + della batteria, il più vicino possibile alla cella, e cella **con protezione** integrata. Sulla scheda non c'è fusibile fra la batteria e i morsetti (F1 protegge solo ciò che sta dopo CH1): senza, un corto può incendiare fili e piste.
-- **Ordine di collegamento**: 1) moduli e fili ai morsetti, con fusibile della batteria estratto e pannello scollegato o coperto; 2) controllo delle polarità col tester; 3) batteria, inserendo il fusibile; 4) pannello per ultimo. Per scollegare: prima il pannello, poi la batteria.
-- **Etichetta ogni filo** con nome e segno prima di avvitarlo: i sette morsetti sono uguali e pannello e batteria non vanno mai scambiati.
-- **Vale la scritta, non la forma della piazzola**: sui morsetti la piazzola quadrata è il "-" (o IN-), su J10 è il "+".
-- **Una sola batteria**: J24 oppure J10, mai due insieme.
-- **Negativi**: i morsetti "-" sono collegati fra loro, ma **non** sono il GND della scheda. Non unirli al GND dell'INA3221, delle prese RJ, dei punti di prova o della DevKit: si scavalcherebbe Q1, la protezione da inversione (D-016).
-  I negativi di pannello e caricatore sono in comune: usa un caricatore con IN- e BAT- uniti, come i moduli CN3791. Verificalo col tester.
-- **IN+ e IN-** non vanno scambiati: il segno della corrente si inverte e non compare nessun errore.
-- Sul modulo INA3221 i tre canali devono essere separati fra loro. Shunt da verificare (default 100 mOhm).
-- Gli shunt conducono anche con l'INA3221 spento: la carica continua quando la scheda dorme.
+Chiudi **JP5** (POW-CH1), **JP6** (POW-CH2), **JP7** (POW-CH3). Usa cappucci da almeno 2 A.
+Con il modulo montato i tre restano **aperti**: un cappuccio dimenticato non rompe nulla, ma quel canale legge circa 0.
+Senza modulo e senza cappucci la scheda non riceve la batteria.
+
+## Altri ponticelli
+
+| Ponticello | Aperto (normale) | Chiuso |
+|------------|------------------|--------|
+| JP8 | protezione della cella sulla scheda attiva | scavalcata: solo con cella già protetta. La protezione da inversione resta |
+| JP9 | carica bloccata sotto 0 °C e sopra circa 60 °C | ⚠️ carica sempre permessa: la cella si può caricare sotto zero |
+
+## Sonda NTC (J26)
+
+- NTC da 10 kΩ, B 3977, con connettore JST PH a 2 poli.
+- Fissala **a contatto con la cella**, con nastro.
+- **Senza NTC (staccata o in corto) la carica resta bloccata.** La stazione va a batteria.
+- Soglie calcolate: blocca a circa 1,6 °C, riprende a circa 3,7 °C; blocca sopra circa 60 °C.
+- J26 (passo 2,0) e J10 (passo 2,5) non si possono scambiare.
+
+## Batteria (J10) e fusibile
+
+- Connettore volante JST XH (XHP-2 con contatti SXH), filo AWG 22.
+- Fusibile 2 A in portafusibile in linea sul filo +.
+- Controllo: cavo collegato **solo alla cella**, fusibile inserito. Misura sul connettore volante, senza innestarlo. Il + deve andare al pin 1 di J10.
+- Se è al contrario, sposta i contatti nel connettore.
+
+## Antenna
+
+- **J27 (U.FL)** con R48 montata (scelta normale), **oppure J28 (SMA)** con R49. Mai tutte e due.
+- Cavetto: da U.FL a SMA da pannello; con J28, da SMA a SMA. Il tipo non è ancora scelto.
+- Collega l'antenna **prima** di dare tensione.
+
+## Ordine di collegamento
+
+1. Fusibile della batteria **estratto**, pannello **scollegato o coperto**.
+2. Antenna.
+3. Modulo INA3221: fili su J20, cavo RJ su J12. Oppure JP5, JP6, JP7.
+4. NTC su J26.
+5. Fili del pannello su J19 (pannello sempre coperto o staccato dall'altro capo).
+6. Controlli col tester: polarità del cavo batteria e del pannello, nessuna continuità fra il "-" di J10 e il GND.
+7. Batteria: innesta J10 e metti il fusibile.
+8. **Pannello per ultimo.**
+
+Per scollegare: **prima il pannello**, poi la batteria.
+Etichetta ogni filo con nome e segno.
 
 ## Che cosa succede se si sbaglia
-| Errore | Conseguenza |
-|--------|-------------|
-| **Batteria invertita su J24 o J10** | **PERICOLO: quasi un corto della batteria attraverso il caricatore**, con surriscaldamento possibile. Q1 protegge solo la scheda |
-| **Pannello sul morsetto 6 (batteria)** | **la tensione del pannello (7,5-8,6 V stimati) supera il massimo di 6,5 V del regolatore**: regolatore distrutto, forse anche DevKit e radio |
-| Batteria sul morsetto 1 (pannello) | non alimenta la scheda; il caricatore può guastarsi |
-| Pannello invertito su J19 | caricatore e INA3221 possono guastarsi; la corrente può passare anche dal GND del cavo RJ di J12 |
-| Caricatore, ingresso invertito su J21 | la scheda non ne risente; il caricatore può guastarsi |
-| Caricatore, uscita invertita su J22 | **corto della batteria attraverso il caricatore**: guasto e surriscaldamento possibili |
-| Caricatore, ingresso e uscita scambiati (J21 con J22) | non carica; il caricatore può guastarsi |
-| Filo "-" collegato al GND della scheda | tutto sembra funzionare, ma la protezione da inversione non c'è più |
 
-Conseguenze ricavate dallo schema, non provate.
+Ricavato dallo schema e in parte simulato (`hardware/README.md`, "Casi di guasto"). **Niente è stato provato al banco. Non provare questi errori apposta.**
 
-## Fili
-- Sezione 0,5-1,5 mm² (AWG 20-16), spelatura 7 mm, puntalino a crimpare se il filo è a trefoli. Coppia di serraggio 0,5-0,6 Nm (datasheet Phoenix MKDS 1,5).
-- Correnti previste: pannello circa 0,7 A, carica fino a circa 1,2 A, scheda 0,16 A di picco. Con questi valori lo shunt da 100 mOhm resta sotto il fondo scala (1,64 A).
+| Errore o guasto | Conseguenza |
+|-----------------|-------------|
+| Batteria invertita, senza pannello | scheda spenta, circa 2 mA dalla cella |
+| Batteria invertita, con pannello | la stazione va solo col sole; circa 2 mA dalla cella |
+| Batteria inserita al contrario a pannello attivo | impulso di circa 20 A per pochissimo; la scheda può riavviarsi |
+| Batteria raddrizzata al sole | la carica riparte da sola |
+| Pannello invertito su J19 | nessuna carica (Q5 aperto) |
+| Cavo della batteria sul morsetto PANNELLO | il caricatore non parte (sotto 5,5 V); se invertita, Q5 blocca |
+| Pannello senza batteria | stazione alimentata dal sole; POW fra circa 4,0 e 4,2 V (massimo 4,6) |
+| Filo POW dell'INA3221 staccato | nessun effetto; protezione attiva |
+| Filo CH1 staccato | stazione spenta; la cella si carica |
+| Filo CH2 staccato | cella isolata: niente carica; stazione accesa solo col sole |
+| Filo CH3 staccato | nessuna carica; stazione a batteria |
+| CH3 e CH2 scambiati | i segni delle correnti si scambiano **senza errori**; `ibat` risulta sbagliata |
+| NTC staccata o in corto | carica bloccata; al sole i LED D12 e D13 restano spenti |
+| Cella sotto circa 2 °C o sopra 60 °C | carica bloccata, anche se era in corso |
+| JP9 chiuso | nessun blocco: si può caricare sotto zero |
+| Radio accesa senza antenna | **possibile danno al modulo**: nessuna protezione |
+
+Una batteria lasciata invertita si scarica: raddrizzala subito.
+
+## Fili e morsetti
+
+- Morsetti: filo 0,5-1,5 mm² (AWG 20-16), spelatura 7 mm, puntalino se a trefoli, coppia 0,5-0,6 Nm (datasheet Phoenix MKDS 1,5).
+- Carica impostata: 0,80 A (0,73-0,88). Picco della scheda: circa 0,16 A.
 
 ## Da confermare
-- Tensione a vuoto del pannello: stimata circa 7,5 V, fino a 8,6 V col freddo. Limiti: 26 V per l'INA3221, 28 V per il CN3791.
-- Corrente di carica impostata sul caricatore e nomi dei suoi morsetti.
-- Nomi dei morsetti e separazione dei canali sul modulo INA3221.
-- Modello dei morsetti a vite acquistati (passo 5,08 mm).
+
+- Pannello: tensione a vuoto e di massima potenza. Decide R22.
+- Morsetti acquistati (passo 5,08), tipo di antenna, NTC acquistata.
+- Modulo INA3221: POW-CHx circa 0,1 Ω.

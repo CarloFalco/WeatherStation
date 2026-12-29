@@ -1,97 +1,99 @@
 # Procedura di collaudo
 
-> **Nulla è stato provato su hardware.** I "valori attesi" sono di progetto o calcolati, non misurati.
+> **Nulla è stato provato su hardware.** I "valori attesi" sono di progetto, calcolati o simulati, non misurati.
+> La scheda è in riprogettazione (D-044): posizioni di punti di misura e pezzi **da completare con il PCB**.
 > Solo tu puoi dichiarare un requisito `validato-hardware`.
 
 Montaggio: [`manuale-montaggio.md`](manuale-montaggio.md). Cablaggio: [`cablaggio-alimentazione.md`](cablaggio-alimentazione.md).
 
 > ⚠️ **Regole**
-> - Esegui le prove **in ordine**. Le prove di sicurezza (S) vengono prima di tutto: se una fallisce, fermati.
-> - **Non provocare mai un guasto** per provarlo: niente inversioni, corti, cella scaricata a fondo o pannello sul morsetto sbagliato.
-> - Tester in corrente (A, mA, µA) **solo in serie**, mai fra + e - di batteria, pannello o alimentazione.
+> - Prove **in ordine**. Le prove S vengono prima di tutto: se una fallisce, fermati.
+> - **Mai provocare un guasto**: niente inversioni, corti, cella scaricata a fondo o caricata al freddo.
+> - Antenna sempre collegata quando la radio è alimentata.
+> - Mai due alimentatori insieme, mai alimentatore e batteria insieme su J10.
+> - Tester in corrente **solo in serie**.
 > - Scollegare: prima il pannello, poi la batteria.
 
-**Due assetti usati nelle prove**
+**Due assetti**
 
 | Nome | Impostazione | Serve per |
 |------|--------------|-----------|
-| Banco-log | firmware `station`, USB sulla porta UART. Con batteria: JP1 chiuso, J5 tolto, **USB sempre collegata** (senza USB il firmware `station` alimenterebbe il chip USB spento). Senza batteria: JP1 aperto, J5 montato | leggere il log |
-| Campo | firmware `station-release`, JP1 chiuso, J5 tolto, USB scollegata | consumi e uso reale |
+| Banco-log | firmware `station`, USB sulla porta UART. Con batteria: JP1 chiuso, J5 tolto, **USB sempre collegata**. Senza batteria: JP1 aperto, J5 montato | leggere il log |
+| Campo | `station-release`, JP1 chiuso, J5 tolto, USB scollegata | consumi e uso reale |
 
 ⛔ Mai JP1 chiuso + J5 montato + USB.
 
-Per avere un ciclo subito premi il **reset della DevKit**. Non usare SW1: cancella la configurazione.
-Per fare prove rapide puoi ridurre `interval_s` (effettivo non sotto 78 s); **rimettilo a 600** prima delle prove C (consumi) e del servizio.
+Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effettivo non sotto 80 s); **rimettilo a 600** prima delle prove C.
 
 ---
 
-## S. Sicurezza elettrica
+## S. Sicurezza elettrica (senza batteria fino a S-09)
 
 ### S-01 Controllo visivo
-- **Scopo:** errori di montaggio prima di dare tensione.
-- **Strumenti:** occhi, lente, tester.
-- **Passi:** controlla fasce dei diodi (K in alto), + di C1, C4, C7, C17, verso di Q1, U2, Q2, Q3, R10 vuota, una sola fila montata su J17, reofori rifilati a 2,5 mm, nessun ponte di stagno.
-- **Atteso:** tutto conforme (manuale fase 1; `hardware/README.md`).
+- **Passi:** con la lente: ponti su U3, U4, U5, U6 e sui SOT-23; pin 1 di U3, U4, U5; fasce di D6, D7, D11; polarità di C1, C4, C7, C17, C18, C22 e dei LED; non montati R10, R33, R49, C26, C30, C31, J28.
+- **Atteso:** tutto conforme (manuale fase 1).
 - **Esito:** [ ] OK [ ] NO — note: ________
 
-### S-02 Assenza di corti
-- **Scopo:** escludere corti sulle alimentazioni.
-- **Strumenti:** tester in continuità e diodi; scheda senza alimentazione.
-- **Passi:** misura VBAT-GND, 3V3-GND, 3V3_SW-GND, + e - di J24.
-- **Atteso:** nessun corto stabile (schema).
+### S-02 Corti
+- **Passi:** manuale fase 2.1.
+- **Atteso:** nessun corto; J10 "-" senza continuità col GND; ANA collegato a J27.
 - **Esito:** [ ] OK [ ] NO
 
-### S-03 Negativi separati dal GND
-- **Scopo:** la protezione da inversione non deve essere scavalcata (D-016).
-- **Strumenti:** tester.
-- **Passi:** a tutto cablato ma **fusibile estratto e pannello scollegato**, cerca continuità fra un morsetto "-" (J24) e il punto GND. Sul caricatore, a modulo scollegato, verifica IN- unito a BAT-.
-- **Atteso:** "-" e GND **senza continuità** (in prova diodi può leggere in un solo verso, diodo di Q1). IN- e BAT- in continuità.
+### S-03 Regolatore e protezione della cella
+- **Strumenti:** alimentatore limitato in corrente su J10, tester.
+- **Passi:** manuale fase 2.2.
+- **Atteso:** 3V3 3,23-3,37 V; 3V3_SW circa 0; scarica eccessiva fra 2,3 e 2,5 V (più 0,02-0,04), ripresa fra 2,9 e 3,1 V; carica eccessiva fra 4,25 e 4,35 V, ripresa fra 4,05 e 4,15 V (datasheet DW01A).
+- **Esito:** [ ] OK [ ] NO — 3V3 ____ stacco ____ ripresa ____ carica ____
+
+### S-04 Caricatore e blocco del freddo
+- **Strumenti:** alimentatore limitato in corrente su J19, tester.
+- **Passi:** manuale fase 2.3.
+- **Atteso:** POW fra circa 4,0 e 4,2 V (max 4,6); con NTC staccata POW circa 0; col ghiaccio blocco a circa 1,6 °C (0,3-2,9), ripresa a circa 3,7 °C (2,5-5,0).
+- **Esito:** [ ] OK [ ] NO — POW ____
+
+### S-05 Modulo INA3221
+- **Passi:** modulo scollegato: POW-CH1, POW-CH2, POW-CH3 (togli la resistenza dei puntali).
+- **Atteso:** circa 0,1 Ω ciascuno; shunt R100.
+- **Esito:** [ ] OK [ ] NO — ____ / ____ / ____
+
+### S-06 NTC
+- **Passi:** misura la NTC a temperatura ambiente, scollegata.
+- **Atteso:** circa 10 k a 25 °C.
+- **Esito:** [ ] OK [ ] NO — R ____ a ____ °C
+
+### S-07 Polarità, fusibile, cella
+- **Passi:** fusibile 2 A sul filo + vicino alla cella; misura il cavo sul connettore volante: + verso il pin 1 di J10; NTC a contatto con la cella.
+- **Atteso:** segni corretti.
 - **Esito:** [ ] OK [ ] NO
 
-### S-04 Polarità, fusibile, cella
-- **Scopo:** evitare il corto di batteria attraverso il caricatore.
-- **Strumenti:** tester in Vdc.
-- **Passi:** 1) cella con protezione; 2) fusibile 3 A sul filo +, vicino alla cella; 3) a fusibile estratto, misura la polarità del cavo batteria lato cella e controlla che il filo + vada al "+" di J24 (o J10); 4) controlla le etichette dei fili su tutti i morsetti; 5) con la batteria su J10, controlla la polarità del cavo XH.
-- **Atteso:** segni corretti (`cablaggio-alimentazione.md`).
-- **Esito:** [ ] OK [ ] NO
-
-### S-05 Tensione a vuoto del pannello
-- **Scopo:** verificare il pannello prima di collegarlo.
-- **Strumenti:** tester in Vdc, pannello **scollegato dalla scheda**, al sole.
-- **Passi:** misura fra i due fili; annota segno e valore.
-- **Atteso:** sotto 20 V (`PRIMA-DI-ORDINARE.md`); stimati circa 7,5 V, fino a 8,6 V a freddo.
+### S-08 Tensione a vuoto del pannello
+- **Passi:** pannello scollegato, al sole: misura segno e valore.
+- **Atteso:** **mai oltre 28 V**, anche col freddo; per il pannello da 6 V stimati circa 7,5 V, fino a 8,6 V. R22 adatta al pannello.
 - **Esito:** [ ] OK [ ] NO — V = ______
 
-### S-06 Prima tensione senza DevKit
-- **Scopo:** verificare LDO e interruttore dei sensori prima di inserire moduli.
-- **Strumenti:** tester; alimentatore con limite di corrente o batteria **con fusibile**.
-- **Passi:** manuale fase 2.2 (JP5 chiuso provvisorio, JP1 chiuso). Poi togli tutto, **compreso il cappuccio di JP5**.
-- **Atteso:** 3V3 = 3,23-3,37 V (datasheet MCP1700, ±2%); 3V3_SW circa 0 V (spec 01).
-- **Esito:** [ ] OK [ ] NO — 3V3 = ______ V
+### S-09 Negativi separati, a cablaggio fatto
+- **Passi:** tutto cablato, **fusibile estratto, pannello staccato**: continuità fra il "-" di J10 e il punto GND. Nessun filo sui pin GND accanto ai canali dell'INA3221.
+- **Atteso:** nessuna continuità.
+- **Esito:** [ ] OK [ ] NO
 
 ---
 
 ## V. Tensioni a stazione montata
 
 ### V-01 VBAT
-- **Scopo:** caduta fra batteria e scheda.
-- **Strumenti:** tester.
-- **Passi:** pannello scollegato; misura ai morsetti della batteria (J24) e sul punto VBAT, riferiti al GND.
-- **Atteso:** quasi uguali; cella fra 3,3 e 4,2 V. A riposo la caduta è piccola (Q1 circa 4 mV a 128 mA, `hardware/README.md`).
-- **Esito:** [ ] OK [ ] NO — J24 = ______ VBAT = ______
+- **Passi:** pannello scollegato; misura la batteria a J10 (pin 1 verso pin 2) e il punto VBAT verso GND.
+- **Atteso:** quasi uguali a riposo; cella fra 3,3 e 4,2 V.
+- **Esito:** [ ] OK [ ] NO — J10 ____ VBAT ____
 
 ### V-02 3V3
-- **Strumenti:** tester, assetto Campo.
-- **Passi:** misura 3V3-GND a riposo e durante un ciclo.
-- **Atteso:** 3,23-3,37 V; mai sotto 3,0 V (minimo ESP32-C6).
+- **Passi:** assetto Campo, a riposo e durante un ciclo.
+- **Atteso:** 3,23-3,37 V; mai sotto 3,0 V.
 - **Esito:** [ ] OK [ ] NO — ______ V
 
-### V-03 3V3_SW spenta e accesa
-- **Scopo:** il ramo sensori si accende solo durante il ciclo.
-- **Strumenti:** tester.
-- **Passi:** (facoltativo, per avere più tempo: `wind_window_ms = 10000`, poi rimetti 3000). Puntali su 3V3_SW e GND; guarda a riposo, poi premi il reset della DevKit.
-- **Atteso:** a riposo circa 0 V; per qualche secondo circa 3,3 V (spec 01; la caduta su Q3 non è specificata).
-- **Esito:** [ ] OK [ ] NO — spenta ______ accesa ______
+### V-03 3V3_SW
+- **Passi:** (facoltativo `wind_window_ms = 10000`, poi 3000). Guarda a riposo, poi premi reset.
+- **Atteso:** circa 0 V a riposo; per qualche secondo circa 3,3 V.
+- **Esito:** [ ] OK [ ] NO — spenta ____ accesa ____
 
 ---
 
@@ -141,13 +143,13 @@ Per fare prove rapide puoi ridurre `interval_s` (effettivo non sotto 78 s); **ri
 - **Esito:** [ ] OK [ ] NO — aria ____ (raw ____) acqua ____ (raw ____)
 
 ### N-08 INA3221, tensione (SEN-06)
-- **Passi:** confronta `vbat` con il tester sulla batteria.
+- **Passi:** confronta `vbat` (letto sul canale CH2) con il tester su J10.
 - **Atteso:** circa uguali (risoluzione INA 8 mV; tolleranza non definita). `soc` è una stima.
 - **Esito:** [ ] OK [ ] NO — `vbat` ____ tester ____
 
 ### N-09 Sensore assente
 - **Scopo:** un sensore mancante non blocca il ciclo.
-- **Passi:** **togli il fusibile** (pannello già scollegato), sfila la presa di un sensore I2C o della sonda, rimetti il fusibile. Alla fine ripristina allo stesso modo.
+- **Passi:** **scollega il pannello e togli il fusibile**, sfila la presa di un sensore I2C o della sonda, rimetti il fusibile. Alla fine ripristina allo stesso modo.
 - **Atteso:** il frame arriva; i campi di quel sensore mancano, non sono inventati (spec 00).
 - **Esito:** [ ] OK [ ] NO
 
@@ -191,7 +193,7 @@ Per fare prove rapide puoi ridurre `interval_s` (effettivo non sotto 78 s); **ri
 ### R-06 Portata (SYS-01)
 - **Strumenti:** base nella sede definitiva, stazione alimentata dalla batteria, log base o `rssi`/`snr`.
 - **Passi:** con l'antenna collegata, prova nel punto definitivo (e più lontano se vuoi); osserva 10 invii.
-- **Atteso:** frame ricevuti. **Nessuna portata minima definita.** L'antenna è a circa 68 mm da un palo metallico: ripeti sul palo (`STAMPA.md`).
+- **Atteso:** frame ricevuti. **Nessuna portata minima definita.** Ripeti con la stazione sul palo: la posizione dell'antenna va rivista col nuovo contenitore.
 - **Esito:** [ ] OK [ ] NO — distanza ____ RSSI ____ SNR ____ ricevuti ____/10
 
 ---
@@ -200,86 +202,93 @@ Per fare prove rapide puoi ridurre `interval_s` (effettivo non sotto 78 s); **ri
 
 ### P-01 Segni al buio
 - **Passi:** pannello coperto o scollegato; leggi due frame.
-- **Atteso:** `ipan` circa 0; `iload` > 0; `ibat` < 0 (scarica), circa -`iload` (D-028).
-- **Esito:** [ ] OK [ ] NO — `ipan` ____ `iload` ____ `ibat` ____
+- **Atteso:** `ipan` circa 0; `iload` > 0; `ibat` < 0, circa -`iload`; `vp` = 0.
+- **Esito:** [ ] OK [ ] NO — `ipan` ____ `iload` ____ `ibat` ____ `vp` ____
 
 ### P-02 Carica al sole
-- **Passi:** S-04 e S-05 superate; collega il pannello **per ultimo**, al sole pieno, con batteria non piena.
-- **Atteso:** `ipan` > 0, `ibat` > 0 (carica), `iload` > 0. Previsti fino a circa 0,7 A dal pannello e 1,2 A di carica. Un segno al contrario indica IN+ e IN- invertiti: scollega (prima il pannello) e correggi.
-- **Esito:** [ ] OK [ ] NO — `ipan` ____ `iload` ____ `ibat` ____
+- **Passi:** S-01 ... S-09 superate; pannello **per ultimo**, sole pieno, batteria non piena, cella fra circa 5 e 55 °C.
+- **Atteso:** `ibat` > 0; `ipan` > 0 e circa uguale a `ibat` + `iload`; corrente di carica al massimo circa 0,8 A (0,73-0,88), meno con poco sole; D12 rosso acceso; `vp` circa 5,5 V (5,34-5,75) mentre il caricatore lavora al punto di lavoro.
+- **Segni invertiti:** fili CHx scambiati. Scollega (prima il pannello) e correggi.
+- **Esito:** [ ] OK [ ] NO — `ipan` ____ `iload` ____ `ibat` ____ `vp` ____
+
+### P-03 Tensione del pannello (`vp`)
+- **Passi:** confronta `vp` col tester su J19.
+- **Atteso:** entro circa ±1,8% più 0,37 V. Con la carica bloccata dal freddo si legge circa 0,6 V in meno.
+- **Esito:** [ ] OK [ ] NO — `vp` ____ tester ____
+
+### P-04 Fine carica
+- **Passi:** con sole, aspetta la batteria piena.
+- **Atteso:** D13 verde acceso, `vbat` circa 4,2 V.
+- **Esito:** [ ] OK [ ] NO
 
 ---
 
 ## C. Consumi (SYS-04)
 
 ### C-01 Corrente di riposo
-- **Scopo:** misurare tutto ciò che la batteria alimenta a stazione addormentata.
-- **Strumenti:** tester con portata µA (risoluzione almeno 1 µA), due cavetti a coccodrillo, un filo per il ponte.
-- **Preparazione:** assetto **Campo**, `interval_s = 600`, **pannello scollegato**, tutti i sensori collegati, INA3221 montato, pluviometro fermo, base accesa. Annota la portata massima e il fusibile dell'ingresso µA/mA del tuo tester.
+- **Strumenti:** tester con portata µA (risoluzione 1 µA), cavetti, un filo per il ponte.
+- **Preparazione:** assetto **Campo**, `interval_s = 600`, **pannello scollegato**, sensori e INA3221 collegati, pluviometro fermo, base accesa. Annota portata massima e fusibile dell'ingresso µA.
 - **Passi:**
   1. Estrai il fusibile della batteria.
-  2. Metti il tester **in serie sul filo +**, fra portafusibile e J24, già in portata **µA**. **Il fusibile da 3 A resta al suo posto.**
-  3. **Prima di dare tensione**, metti un filo di ponte fra i due puntali del tester. ⚠️ Il ponte sta **solo fra i due capi del tester**, mai fra + e - della batteria. Controlla due volte.
-  4. Inserisci il fusibile. La stazione si avvia e la corrente passa dal ponte.
-  5. Aspetta che la base riceva il frame, poi ancora qualche secondo.
-  6. Togli il ponte, senza cambiare portata.
-  7. Attendi che la lettura si stabilizzi e annota. Hai meno di 10 minuti.
-  8. **Rimetti il ponte prima del ciclo successivo** (picchi fino a circa 0,16 A). Se te ne dimentichi la scheda si riavvia per la caduta sul tester, o salta il fusibile dell'ingresso µA: la misura va rifatta.
-- **Atteso:** **<= 80 µA** (spec 01). Calcolato: **44 µA** (`tools/energy_budget.py`, caso nominale, include circa 3 µA della protezione di cella che sta dentro la cella e qui non si misura). `hardware/README.md` riporta invece 22 µA tipici e 55 µA peggiori.
+  2. Metti il tester in portata **µA in serie sul filo +**, fra portafusibile e J10. **Il fusibile da 2 A resta al suo posto.**
+  3. **Prima di dare tensione**, ponte fra i due puntali. ⚠️ Solo fra i due capi del tester, mai fra + e - della batteria.
+  4. Inserisci il fusibile.
+  5. Aspetta che la base riceva il frame, poi qualche secondo.
+  6. Togli il ponte senza cambiare portata.
+  7. Leggi quando è stabile. Hai meno di 10 minuti.
+  8. **Rimetti il ponte prima del ciclo successivo.** Altrimenti la scheda si riavvia o salta il fusibile del tester.
+- **Atteso:** **<= 80 µA** (spec 01). Calcolato: **30 µA tipici, 56 peggiori** (`hardware/README.md`); **44 µA** nel budget (`tools/energy_budget.py`, include circa 3 µA della protezione di una cella protetta, che qui non si misurano).
 - **Esito:** [ ] OK [ ] NO — I = ______ µA
 
 ### C-02 Riposo con reed dell'anemometro chiuso
-- **Passi:** con fusibile estratto, ferma il rotore con il magnete sul reed (verifica prima la chiusura col tester: D4 lato K verso GND, scheda non alimentata). Ripeti C-01.
-- **Atteso:** con la configurazione di default (R10 assente) uguale a C-01: in sonno il pull-up è spento (D-020). Solo con R10 montata e JP4 su 3V3 fisso: circa 33 µA in più. Limite 80 µA.
+- **Passi:** fusibile estratto, ferma il rotore col magnete sul reed (verifica: pin 3 di D2 verso GND suona, con JP3 montato). Ripeti C-01.
+- **Atteso:** con R10 assente uguale a C-01. Solo con R10 su 3V3 fisso: circa 33 µA in più.
 - **Esito:** [ ] OK [ ] NO — I = ______ µA
 
 ### C-03 Riposo dopo un intervento del watchdog
-- **Scopo:** dopo un reset da guasto la radio deve essere in sleep e 3V3_SW spenta (spec 02). Con la radio in standby si avrebbero circa 1,6 mA.
-- **Situazione:** **oggi non esiste un modo sicuro e documentato per provocare il watchdog.** Non fare corti sul bus e non staccare moduli sotto tensione. Serve un firmware di prova (da chiedere) oppure si misura se capita.
-- **Passi (se capita):** riconoscilo dal log `station` (riga `reset N` diversa dal solito, eventuale `cycle deadline missed`) o da un buco di dati; misura come C-01 e controlla 3V3_SW.
-- **Atteso:** <= 80 µA, 3V3_SW circa 0 V. Il sonno è di 2, 4 o 8 periodi, al massimo 1 h.
+- **Situazione:** **non esiste un modo sicuro per provocarlo.** Serve un firmware di prova, oppure si misura se capita.
+- **Passi (se capita):** log `station` (`cycle deadline missed` o riga `reset N` diversa dal solito) o buco di dati; misura come C-01.
+- **Atteso:** <= 80 µA, 3V3_SW circa 0 V (radio in standby = circa 1,6 mA).
 - **Esito:** [ ] OK [ ] NO [ ] NON ESEGUIBILE — I = ______ µA
 
 ### C-04 Energia per ciclo (facoltativa)
-- **Situazione:** un tester non la misura. Servono oscilloscopio con shunt o analizzatore di potenza.
-- **Atteso:** <= 90 mAs (spec 01); calcolato 66,6 mAs.
+- **Strumenti:** oscilloscopio con shunt o analizzatore di potenza.
+- **Atteso:** <= 90 mAs; calcolato 67,2 mAs.
 - **Esito:** [ ] OK [ ] NO [ ] NON ESEGUITA — ______ mAs
 
 ### C-05 Autonomia (SYS-04)
-- **Scopo:** >= 12 mesi a sola batteria, invio ogni 10 minuti.
-- **Passi:** con I di C-01 in µA calcola:
-  - `mAh/giorno = I x 0,024 + 2,706` (2,706 = cicli e pioggia calcolati, non misurati)
+- **Passi:** con I di C-01 in µA:
+  - `mAh/giorno = I x 0,024 + 2,730` (cicli e pioggia calcolati)
   - aggiungi l'autoscarica: `3000 x percentuale mensile / 100 / 30,44`
   - `mesi = 2400 / mAh/giorno / 30,44`
-- **Atteso:** >= 12 mesi; limite di progetto 5,5 mAh/giorno. Calcolato: 20,9 mesi senza autoscarica, 13,7 con 2%/mese, **9,1 con 5%/mese** (cella + protezione, valore generico: **non soddisfa**). Serve il datasheet della cella reale.
-- **Controllo sul campo (facoltativo):** pannello scollegato per alcune settimane, annota `vbat` ogni giorno. È un'indicazione, non una prova dei 12 mesi.
+- **Atteso:** >= 12 mesi; limite di progetto 5,5 mAh/giorno. Calcolato: 20,8 mesi senza autoscarica, 13,7 con 2%/mese, **9,0 con 5%/mese** (cella + protezione, valore generico: **non soddisfa**). Serve il datasheet della cella.
 - **Esito:** [ ] OK [ ] NO — mesi stimati ______
 
 ---
 
 ## B. Batteria
 
-### B-01 Batteria scarica
-- **Scopo:** sotto 3,3 V niente trasmissione, sonno di 1 h.
-- **Metodo sicuro:** un **alimentatore al posto della batteria**. Non scaricare la cella. **Senza alimentatore regolabile non eseguire la prova.**
-- **Strumenti:** alimentatore a uscita flottante con limite di corrente (sopra i circa 0,16 A di picco della scheda), tester.
+### B-01 Batteria scarica (firmware)
+- **Metodo sicuro:** alimentatore **al posto della batteria**. Non scaricare la cella. Senza alimentatore non eseguire.
 - **Passi:**
-  1. Scollega pannello, poi **estrai il fusibile e scollega la batteria**. Mai insieme all'alimentatore.
-  2. Regola l'alimentatore a 3,9 V, controlla la polarità col tester, collegalo a J24.
+  1. Scollega il pannello, estrai il fusibile, scollega la batteria.
+  2. Alimentatore a 3,9 V, limite sopra 0,16 A, su J10 col cavo controllato al tester. INA3221 collegato, antenna collegata.
   3. Assetto Banco-log con JP1 chiuso, J5 tolto. Verifica un invio.
-  4. Porta a **3,2 V**; premi il reset della DevKit. Non scendere oltre, non superare mai 4,2 V.
-  5. Riporta a 3,9 V e premi il reset.
-- **Atteso:** a 3,2 V `low battery: no transmission, sleeping 1 h` e nessun frame; a 3,9 V riprende (spec 02).
+  4. Porta a **3,2 V**, premi reset. Non scendere oltre.
+  5. Torna a 3,9 V, premi reset.
+- **Atteso:** a 3,2 V `low battery: no transmission, sleeping 1 h`; a 3,9 V riprende.
 - **Esito:** [ ] OK [ ] NO [ ] NON ESEGUITA
 
 ### B-02 Riavvio dopo cambio batteria
-- **Passi:** 1) scollega il pannello; 2) estrai il fusibile; 3) attendi che 3V3 scenda a circa 0 V (misurala); 4) cambia la cella, controlla la polarità; 5) inserisci il fusibile; 6) pannello per ultimo.
-- **Atteso:** frame entro il primo ciclo, con `seq` = 1; `id` e tarature invariati; la base accetta il frame e non aggiunge pioggia fasulla a `rain_total` (spec 03). La pioggia non ancora confermata si perde.
+- **Passi:** pannello staccato; fusibile estratto; attendi 3V3 circa 0; cambia cella, controlla polarità, rimetti la NTC sulla cella; fusibile; pannello per ultimo.
+- **Atteso:** frame al primo ciclo con `seq` = 1; `id` e tarature invariati; nessuna pioggia fasulla in `rain_total`. La pioggia non confermata si perde.
 - **Esito:** [ ] OK [ ] NO
 
 ---
 
 ## M. Meccanica e sistema
+
+> ⚠️ **La parte sul contenitore andrà aggiornata**: va rifatto sulla nuova scheda (D-046).
 
 Disegno: `cad/` (vedi `cad/STAMPA.md`). Nessun grado IP è dichiarato: i metodi qui sotto sono proposti.
 
@@ -302,7 +311,7 @@ Disegno: `cad/` (vedi `cad/STAMPA.md`). Nessun grado IP è dichiarato: i metodi 
 
 ### M-04 Scheda da JLCPCB (PRD-03)
 - **Passi:** completa `PRIMA-DI-ORDINARE.md`, ordina tu; alla consegna conta i fori e controlla le dimensioni.
-- **Atteso:** solo circuito nudo, 100 x 121 mm, 2 strati.
+- **Atteso:** solo circuito nudo, 2 strati, dimensioni da completare con il PCB.
 - **Esito:** [ ] OK [ ] NO
 
 ### M-05 Sistema completo (SYS-01, SYS-02)
@@ -316,7 +325,7 @@ Disegno: `cad/` (vedi `cad/STAMPA.md`). Nessun grado IP è dichiarato: i metodi 
 
 | Requisito (verifica U) | Prove | Esito |
 |------------------------|-------|-------|
-| SYS-01 stazione ESP32-C6 + SX1276 a batteria | S-06, V-01..03, R-01, R-06, M-05 | |
+| SYS-01 stazione ESP32-C6 + SX1276 a batteria | S-01..S-09, V-01..03, R-01, R-06, M-05 | |
 | SYS-02 base LoRa → MQTT + discovery | R-01..05, M-05 | |
 | SYS-04 autonomia >= 12 mesi | C-01..C-05 | |
 | SYS-06 montaggio su palo | M-02 | |
@@ -330,6 +339,6 @@ Disegno: `cad/` (vedi `cad/STAMPA.md`). Nessun grado IP è dichiarato: i metodi 
 | SEN-03 anemometro | N-04 |
 | SEN-04 pluviometro | N-05, N-06 |
 | SEN-05 terreno | N-07 |
-| SEN-06 INA3221 | N-08, P-01, P-02 |
+| SEN-06 INA3221 | S-05, N-08, P-01..P-04 |
 
 Collaudatore: ____________ Data: ____________

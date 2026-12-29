@@ -1,170 +1,229 @@
 # Manuale di montaggio: stazione meteo e ricevitore base
 
 > **Nulla è stato provato su hardware.** Scheda, firmware e parti stampate sono `progettato` o `verificato-software`.
-> Ogni valore di questo manuale viene dai documenti di progetto, non da misure.
+> La scheda è in riprogettazione (D-044): **il PCB nuovo non c'è ancora**. Dove serve una posizione leggi "da completare con il PCB".
+> **Non ordinare** la scheda finché [`PRIMA-DI-ORDINARE.md`](PRIMA-DI-ORDINARE.md) lo vieta.
 > Il collaudo è in [`collaudo.md`](collaudo.md). Se qualcosa non torna, fermati e annotalo.
 
 ## ⚠️ Pericoli: leggi prima di tutto
 
-> **BATTERIA.** Una batteria Li-ion in corto o invertita può surriscaldarsi e incendiare fili e piste.
-> - **Fusibile da 3 A OBBLIGATORIO** sul filo + della batteria, il più vicino possibile alla cella. Cella **con protezione** integrata.
-> - **Batteria invertita su J24 o J10: quasi un corto attraverso il caricatore.** La protezione Q1 salva solo la scheda.
-> - Una sola batteria: **J24 oppure J10**, mai insieme.
+> **BATTERIA.** Una batteria Li-ion in corto o maltrattata può incendiarsi.
+> - **Fusibile da 2 A OBBLIGATORIO** sul filo + della batteria, vicino alla cella.
+> - Batteria **solo su J10**. Misura la polarità del cavo prima di inserirlo.
+> - Non lasciare una batteria invertita: si scarica a circa 2 mA.
+> - **JP9 chiuso toglie il blocco del freddo.** Lascialo aperto.
 >
-> **PANNELLO.** **Mai il pannello sul morsetto 6 (batteria):** supera i 6,5 V massimi del regolatore e lo distrugge, forse con DevKit e radio.
+> **PANNELLO.** Tensione a vuoto **mai oltre 28 V**, nemmeno col gelo.
 >
-> **ORDINE.** Collega: moduli e fili (fusibile estratto, pannello scollegato o coperto) → controllo polarità col tester → fusibile → **pannello per ultimo**.
-> Scollega: **prima il pannello**, poi la batteria.
+> **ANTENNA.** **Mai dare tensione senza antenna collegata.**
 >
-> **USB.** **VIETATO** avere insieme JP1 chiuso, J5 montato e USB collegata (vedi fase 5).
+> **ORDINE.** Fili (fusibile estratto, pannello staccato) → controlli col tester → batteria → **pannello per ultimo**. Per scollegare: prima il pannello.
 >
-> **NEGATIVI.** I morsetti "-" **non** sono il GND della scheda. Non unirli mai.
+> **USB.** **VIETATO** avere insieme JP1 chiuso, J5 montato e USB collegata (fase 5).
+>
+> **NEGATIVI.** Il "-" di J10 **non** è il GND della scheda. Non unirli mai. (Il "-" del pannello invece è il GND.)
 
 ## Ordine delle fasi
 
 | Fase | Cosa | Batteria collegata |
 |------|------|--------------------|
-| 0 | Controlli sui pezzi, materiale | no |
-| 1 | Saldatura del PCB | no |
-| 2 | Prove col tester senza DevKit né moduli | solo per la prova di tensione |
+| 0 | Materiale e controlli | no |
+| 1 | Saldatura: prima SMD, poi fori passanti | no |
+| 2 | Prove col tester, caricatore e protezioni con alimentatore | **no** |
 | 3 | Preparazione dei moduli esterni | no |
 | 4 | Misura dei cavi e scelta di JP2 e JP3 | no |
-| 5 | Ponticelli JP1-JP7 e J5 | no |
+| 5 | Ponticelli | no |
 | 6 | Firmware della stazione (al banco, da USB) | no |
 | 7 | Ricevitore base | no |
-| 8 | Cablaggio di potenza e prova al banco | sì |
+| 8 | Cablaggio e prova al banco | sì |
 | 9 | Montaggio meccanico | no durante il lavoro sui fili |
 | 10 | Messa in servizio e tarature | sì |
 
 ## Fase 0: materiale e attrezzi
 
-Se non hai ancora ordinato la scheda, completa prima [`PRIMA-DI-ORDINARE.md`](PRIMA-DI-ORDINARE.md).
-
-### Elettronica
-
 | Cosa | Note |
 |------|------|
-| PCB WeatherStation v2.0 (100 x 121 mm) | |
-| Componenti di `hardware/fab/weatherstation_bom.csv` | **R10 non si monta** |
-| ESP32-C6-DevKitC-1 per la stazione | |
-| Modulo LoRa SX1276 868 MHz a 8 pin + antenna | per la stazione: pigtail SMA a paratia + stilo |
-| Moduli BME280, AS5600, INA3221 | |
+| PCB nuovo | dimensioni da completare con il PCB |
+| Componenti di `hardware/fab/weatherstation_bom.csv` | non montare: R10, R33, R49, C26, C30, C31, J28 |
+| ESP32-C6-DevKitC-1 | |
+| Modulo radio HopeRF RFM95W 868 MHz (U6) | si salda sulla scheda |
+| Antenna 868 MHz 50 Ω con cavetto U.FL-SMA da pannello | obbligatoria |
+| Modulo INA3221 CJMCU-3221, moduli BME280 e AS5600 | INA3221 resta esterno |
 | Sonda capacitiva del terreno (v1.2) | |
-| Anemometro (stampato, reed GPS14A) e pluviometro a reed (acquistato) | |
-| Caricatore solare 1S (es. CN3791) | IN- e BAT- devono essere uniti |
-| Pannello 6 V, circa 4 W | `da_confermare` |
-| Cella 18650 protetta (3000 mAh previsti) + portabatteria | `da_confermare` |
-| Fusibile 3 A con portafusibile in linea | obbligatorio |
-| Cavi RJ a 6 posizioni, fili 0,5-1,5 mm² (AWG 20-16), puntalini | |
-| Seconda DevKit + secondo modulo LoRa + antenna | ricevitore base |
+| Anemometro (stampato, reed GPS14A) e pluviometro a reed | |
+| Pannello 6 V, circa 4 W | `da_confermare`; decide R22 |
+| Cella 18650 (3000 mAh previsti) + portabatteria | `da_confermare`; meglio protetta |
+| Fusibile 2 A con portafusibile in linea | obbligatorio |
+| NTC 10 kΩ B 3977 con connettore JST PH | sonda della cella |
+| Cavo batteria JST XH, AWG 22 | |
+| Cavi RJ a 6 posizioni, fili almeno 0,5 mm², puntalini | |
+| Ricevitore: seconda DevKit + modulo radio SX1276 868 MHz + antenna | |
 
-Minuteria e parti meccaniche: elenchi in [`../cad/STAMPA.md`](../cad/STAMPA.md).
+Minuteria e parti meccaniche: [`../cad/STAMPA.md`](../cad/STAMPA.md) (da aggiornare).
 
-### Attrezzi
-
-Saldatore e stagno, tronchesi, tester (continuità, prova diodi, volt, ohm, µA e mA), calibro, cacciaviti, crimpatrice per i connettori che userai (JST XH, RJ, puntalini), PC con PlatformIO, cavo USB per la DevKit.
-Utile: alimentatore da banco con uscita flottante, regolabile e con limite di corrente.
+**Attrezzi:** saldatore a punta fine, stagno sottile, flussante, treccia dissaldante, pinzette, lente, tronchesi, tester (continuità, diodi, volt, ohm, µA, mA), calibro, cacciaviti, crimpatrice (JST, RJ, puntalini), PC con PlatformIO, cavo USB.
+**Alimentatore da banco** regolabile, con limite di corrente e uscita flottante: serve per le prove della fase 2.
 
 ## Fase 1: saldatura del PCB
 
-Salda dal pezzo più basso al più alto. Misura ogni resistenza col tester prima di saldarla.
-Figura di riferimento: `hardware/fab/weatherstation_3d_top.png`.
+Le posizioni dei pezzi sono **da completare con il PCB**. Segui sempre la serigrafia.
+
+### 1.1 SMD a mano: prima di tutto
+
+Saldali a scheda ancora vuota. Metodo: stagna una piazzola, appoggia il pezzo, fissa quel piedino, controlla l'allineamento, salda gli altri. Togli i ponti con flussante e treccia.
+
+> ⚠️ **Molti SOT-23 sono identici a vista** (transistor e diodi diversi). Apri **una sola busta alla volta** e saldali tutti prima di passare alla successiva.
+
+| N. | Pezzi | Orientamento e note |
+|----|-------|---------------------|
+| 1 | U3 (CN3791, SSOP-10) | punto del pin 1 sul pin 1 della serigrafia |
+| 2 | U4 (DW01A, SOT-23-6) | attenzione: entra anche girato. Punto del pin 1 |
+| 3 | U5 (LM2903B, SOIC-8) | punto o tacca del pin 1 |
+| 4 | D1-D5 (BAV99) | SOT-23: entra in un solo verso |
+| 5 | D9, D10, D14 (BAT54); D8 (BZX84C10) | come sopra |
+| 6 | Q1, Q7, Q8 (AO3400A) | come sopra |
+| 7 | Q4, Q5, Q10 (AO3401A) | come sopra |
+| 8 | Q6 (MMBT3906); Q9, Q11 (MMBT3904) | come sopra |
+| 9 | Resistenze e condensatori 0805 (tabella) | nessun verso. I ceramici non hanno scritte: non mescolarli |
+| 10 | R1 (0R15, 1206), C19 (10 µF 50 V), C23 (10 µF 25 V) | non scambiare C19 e C23. R33 non si monta |
+| 11 | D6, D7 (STPS2H100A) | **fascia = K**, come in serigrafia |
+| 12 | U6 (radio RFM95W) | vedi 1.2 |
+| 13 | J27 (U.FL) | salda prima il segnale, poi le masse, senza insistere |
+| 14 | L1 (47 µH) | nessun verso. Serve molto calore |
+
+**SMD 0805**
+
+| Valore | Sigle |
+|--------|-------|
+| 0 Ω | R47, R48 (**R49 non si monta**: si monta solo per la SMA, al posto di R48) |
+| 10 Ω (1206) | R33: non montare |
+| 120 Ω | R24 |
+| 1 k | R32 |
+| 2k2 | R31 |
+| 4k7 | R36 |
+| 7k5 | R43 |
+| 8k2 | R40 |
+| 9k1 | R39 |
+| 10 k | R23, R35 |
+| 12 k | R28 |
+| 22 k | R37 |
+| 33 k | R38 |
+| 47 k | R34 |
+| 68 k | R41 |
+| 100 k | R26, R27, R42, R45, R46 |
+| 2M2 | R29, R30, R44 |
+| 100 nF | C20, C24, C25, C27, C28, C29 |
+| 220 nF | C21 |
+| non montare | C26 (1 nF), C30, C31 |
+
+### 1.2 Modulo radio RFM95W (U6)
+
+1. Lato componenti **in alto**. Le scritte dei pin sono **sul retro**: prima di appoggiarlo, segna l'angolo del pin 1 (GND) e di "ANA".
+2. Fai coincidere "ANA" con il pin 9 della serigrafia.
+3. Salda un angolo, allinea, salda l'angolo opposto, poi tutte le **16** piazzole, masse comprese.
+4. Controlla con la lente: nessun ponte fra piazzole vicine (passo 2 mm).
+
+### 1.3 Componenti a foro passante
+
+Dal più basso al più alto. Misura ogni resistenza prima di saldarla.
 
 | N. | Componenti | Orientamento e note |
 |----|------------|---------------------|
-| 1 | Resistenze (vedi tabella sotto) | nessun verso. **R10 resta vuota** |
-| 2 | Diodi D1-D10 (1N4148) | **fascia = K**, verso la piazzola quadrata marcata "K" (in alto) |
-| 3 | D11 (SA5.0A) | fascia = K, verso "K" (in alto) |
-| 4 | Ceramici: C2, C3 (1 µF); C10 (10 nF); C5, C6, C8, C9, C11-C16 (100 nF) | nessun verso. **C10 è 10 nF, non 100 nF** |
-| 5 | Ponticelli a strip JP1-JP7, J18; punti di prova se usi dei pin | |
-| 6 | SW1 (pulsante 6x6) | |
-| 7 | J17 (LoRa): **una sola delle due file** | vedi sotto |
-| 8 | J10 (JST XH batteria) | + è la piazzola quadrata, in basso |
-| 9 | U2, Q2, Q3 (TO-92) | lato piatto come in serigrafia. **Verifica la piedinatura del produttore** (tabella sotto) |
-| 10 | Strip femmina 2 x 16 per la DevKit (altezza 8,5 mm) | infilale sui pin della DevKit per tenerle allineate, poi togli la DevKit |
-| 11 | C1, C7, C17 (10 µF) e C4 (220 µF) | **polarizzati**: + nella piazzola marcata "+". La banda sul corpo è il - |
-| 12 | Morsetti J19-J25 | imbocco dei fili verso il bordo alto |
-| 13 | Prese RJ J11-J16 | a filo del bordo basso |
-| 14 | F1 (PTC 1 A) | nessun verso |
-| 15 | Q1 (IRLZ44N, TO-220) | **scritta verso le prese RJ, aletta verso i morsetti**. Non IRFZ44N |
-
-**Resistenze**
+| 1 | Resistenze (tabella sotto) | **R10 resta vuota** |
+| 2 | D11 (SA5.0A) | fascia = K |
+| 3 | Ceramici: C2, C3 (1 µF); C10 (**10 nF**); C5, C6, C8, C9, C11-C16 (100 nF) | nessun verso |
+| 4 | Ponticelli JP1-JP9, J18 | |
+| 5 | SW1; D12 (rosso), D13 (verde) | LED: gamba corta (catodo) nella piazzola del K |
+| 6 | J10 (XH), J26 (PH) | verso come in serigrafia |
+| 7 | U2, Q2, Q3 (TO-92) | lato piatto come in serigrafia; verifica la piedinatura del produttore |
+| 8 | Strip femmina 2 x 16 per la DevKit | infilale sulla DevKit per allinearle, poi toglila |
+| 9 | Elettrolitici: C1, C7, C17 (10 µF); C4 (220 µF); C18 (100 µF 35 V); C22 (47 µF) | **polarizzati**: + nella piazzola "+"; la banda è il - |
+| 10 | Morsetti J19 (2 poli), J20 (4 poli) | imbocco dei fili verso l'esterno |
+| 11 | Prese RJ J11-J16 | a filo del bordo |
+| 12 | F1 | nessun verso |
+| 13 | J28 (SMA) | **solo** se usi la SMA con R49 |
 
 | Valore | Sigle |
 |--------|-------|
 | 100 Ω | R14, R16 |
-| 1 kΩ | R9, R11, R17 |
-| 4,7 kΩ | R4, R13, R15 |
-| 10 kΩ | R1, R2, R5 |
-| 47 kΩ | R8, R12 |
-| 100 kΩ | R3, R18, R19, R20 |
-| 1 MΩ | R21 |
+| 1 k | R9, R11, R17 |
+| 2k2 | R25 |
+| 4k7 | R4, R13, R15 |
+| 10 k | R2, R5 |
+| 36 k | R22 (per il pannello da 6 V) |
+| 47 k | R8, R12 |
+| 100 k | R3, R18, R19, R20 |
+| 1 M | R21 |
 
-**Piedinatura TO-92 e TO-220** (lato scritto di fronte, piedini in basso, da sinistra)
+| TO-92 (lato piatto di fronte, da sinistra) | 1 | 2 | 3 |
+|------|---|---|---|
+| Q2 2N3904 o PN2222A | E | B | C |
+| Q3 PN2907A | E | B | C |
+| U2 MCP1700 | GND | VIN | VOUT |
 
-| Pezzo | 1 | 2 | 3 |
-|-------|---|---|---|
-| Q1 IRLZ44N | Gate | Drain | Source |
-| Q2 2N3904 o PN2222A | Emettitore | Base | Collettore |
-| Q3 PN2907A | Emettitore | Base | Collettore |
-| U2 MCP1700-3302E/TO | GND | VIN | VOUT |
+- [ ] Rifila i reofori sul lato saldature.
+- [ ] Lava o pulisci il flussante e ricontrolla con la lente.
 
-**J17: scegli una fila**
-- Fila "2,54": strip femmina 1x8 (modulo a passo 2,54).
-- Fila "XH 2,50": presa JST XH 8 poli (cavo della scheda v1.0). **Tacche verso la fila 2,54**, cioè verso l'alto. Girata, il vecchio cavo scambia GND e 3V3.
-- In entrambe il GND è il contatto **a destra**, il 3V3 quello a sinistra.
+## Fase 2: controlli PRIMA di collegare la batteria
 
-**Dopo la saldatura**
-- [ ] **Rifila tutti i reofori sul lato saldature a 2,5 mm**, soprattutto quelli di Q1.
-- [ ] Controlla a vista ponti di stagno e saldature fredde.
+> ⚠️ **Nessuna batteria in questa fase.** DevKit, moduli, cavi e pannello scollegati.
 
-## Fase 2: prove col tester PRIMA di DevKit e moduli
-
-DevKit, modulo LoRa, moduli, cavi RJ, batteria e pannello **scollegati**.
-
-### 2.1 Corti (scheda non alimentata)
+### 2.1 Corti (scheda spenta)
 
 | Tra | Atteso |
 |-----|--------|
-| VBAT e GND | nessun corto stabile (un bip breve è il condensatore che si carica) |
-| 3V3 e GND | come sopra |
-| 3V3_SW e GND | come sopra |
-| "-" di un morsetto (es. J24) e GND | **nessuna continuità**. In prova diodi può leggere in un solo verso (diodo interno di Q1) |
-| "+" di J24 e "-" di J24 | nessun corto |
+| VBAT, 3V3, 3V3_SW, POW verso GND | nessun corto stabile (un bip breve è un condensatore) |
+| J19 "+" e GND | nessun corto |
+| J10 "+" e J10 "-" | nessun corto |
+| J10 "-" e GND | **nessuna continuità** |
+| Centro di J27 e GND | nessun corto |
+| Pin 9 di U6 (ANA) e centro di J27 | continuità |
 
-### 2.2 Tensioni
+Controlla a vista, con la lente, tutti i pin di U3, U4, U5, U6.
 
-Senza il modulo INA3221 la batteria **non** arriva alla scheda. Per questa prova:
+### 2.2 Regolatore e protezione della cella (alimentatore su J10)
 
-1. Metti un cappuccio su **JP5**.
-2. Chiudi **JP1**. La DevKit è assente.
-3. Prepara la sorgente su J24 (+ a sinistra): alimentatore 3,7-4,2 V con limite di corrente basso, **oppure** la batteria **con il suo fusibile da 3 A**.
-4. Controlla la polarità col tester **prima** di collegare.
-5. Misura rispetto al punto GND:
+L'alimentatore fa la parte della cella. Prepara un cavo JST XH; **controlla la polarità col tester** prima di innestarlo.
 
-| Punto | Atteso | Fonte |
-|-------|--------|-------|
-| VBAT | circa la tensione su J24 | schema |
-| 3V3 | 3,23-3,37 V (3,3 V ±2%) | datasheet MCP1700 |
-| 3V3_SW | circa 0 V | spec 01 |
+1. Cappucci su **JP5 e JP6**. JP8 aperto. JP1 chiuso. DevKit assente. Nulla su J19.
+2. Alimentatore a **3,7 V**, limite di corrente basso. Collega a J10.
 
-6. Facoltativo: con un filo, porta il punto 3V3 nel foro **"10"** dello strip della DevKit. 3V3_SW deve salire a circa 3,3 V. Togli il filo.
-7. **Togli la sorgente e il cappuccio da JP5** (lascialo solo se non userai l'INA3221).
+| Punto (verso GND) | Atteso |
+|-------------------|--------|
+| POW, VBAT | circa 3,7 V |
+| 3V3 | 3,23-3,37 V (datasheet MCP1700, ±2%) |
+| 3V3_SW | circa 0 V |
+| fra i due pin di JP8 | circa 0 V (protezione chiusa) |
 
-Se 3V3 non è corretta: scollega subito e controlla U2, Q1, JP1.
+3. **Scarica eccessiva:** abbassa piano la tensione. Intorno a **2,3-2,5 V** (più 0,02-0,04 V) la protezione apre: la tensione fra i pin di JP8 sale nettamente e VBAT crolla. Risali: deve riprendere intorno a **2,9-3,1 V**.
+4. **Carica eccessiva** (facoltativa): sali piano fino a **4,4 V, mai oltre**. Intorno a 4,25-4,35 V la protezione blocca solo la carica: la scheda resta accesa e fra i pin di JP8 compaiono pochi decimi di volt. Sotto circa 4,1 V torna a 0.
+5. Se non succede quanto scritto, **non collegare la batteria**: controlla U4, Q7, Q8, R31, R32, R36.
+
+Non provare il corto circuito né la batteria invertita.
+
+### 2.3 Caricatore e blocco del freddo (alimentatore su J19)
+
+L'alimentatore fa la parte del pannello. **Togli prima l'alimentatore da J10: mai due alimentatori insieme** (e mai la batteria).
+
+1. Cappucci su **JP5, JP6, JP7**. JP9 **aperto**. NTC collegata a J26, a temperatura ambiente.
+2. Alimentatore a **7,5 V** (circa la tensione a vuoto stimata del pannello), limite di corrente basso. + su J19 "+".
+3. POW deve stare fra circa **4,0 e 4,2 V** (può oscillare, massimo 4,6 V): senza batteria è normale.
+4. Spegni, aspetta che POW scenda a circa 0, **stacca la NTC**, riaccendi: POW deve restare circa 0 (carica bloccata).
+5. Facoltativo: NTC chiusa in un sacchetto, in acqua e ghiaccio: la carica si blocca (circa 1,6 °C) e riprende scaldandola (circa 3,7 °C).
+6. Spegni e ricollega la NTC. **Togli i cappucci** JP5, JP6, JP7 (lasciali solo se non userai l'INA3221).
+
+I valori di corrente e i LED si controllano con la batteria vera (collaudo P-02).
 
 ## Fase 3: preparazione dei moduli esterni
 
 | Modulo | Cosa fare |
 |--------|-----------|
-| BME280, AS5600, INA3221 | rimuovi il LED di alimentazione |
-| AS5600 | configuralo per **3,3 V** (su alcuni moduli serve un ponticello: controlla il tuo modulo; nel modo 3,3 V VDD5V e VDD3V3 sono uniti) |
+| BME280, AS5600, INA3221 | rimuovi il LED di alimentazione, se presente |
+| AS5600 | configuralo per **3,3 V** (su alcuni moduli serve un ponticello) |
 | Sonda terreno | alimentata a 3,3 V, uscita mai sopra 3,3 V. Molte "v1.2" richiedono un controllo del regolatore di bordo |
-| INA3221 | shunt da 100 mΩ (sigla R100); se diversi cambia `shunt_mohm`. Tre canali separati fra loro. Indirizzo atteso 0x40 (A0 a GND). CH1 carico, CH2 batteria, CH3 pannello |
+| INA3221 | **senza modifiche**. Prova POW-CHx e fili: [`cablaggio-alimentazione.md`](cablaggio-alimentazione.md) |
 
-Il modulo specifico non è definito dal progetto: posizione di LED e ponticelli va cercata sul modulo che hai.
-
-### Collegamento dei moduli alle prese RJ
+### Collegamento alle prese RJ
 
 | Presa | pin 2 | pin 3 | pin 4 | pin 5 |
 |-------|-------|-------|-------|-------|
@@ -176,7 +235,7 @@ Pin 1 e 6 non collegati.
 
 > ⚠️ **Le prese sono identiche.** Scambiare i cavi può danneggiare un sensore. Etichetta ogni cavo.
 
-La numerazione sulla spina dipende dal cavo: non fidarti dei colori. Controlla col tester, a scheda spenta, con il cavo inserito:
+Non fidarti dei colori. A scheda spenta, col cavo inserito:
 
 | Filo al modulo | Deve suonare o leggere verso |
 |----------------|------------------------------|
@@ -184,29 +243,28 @@ La numerazione sulla spina dipende dal cavo: non fidarti dei colori. Controlla c
 | VCC | punto 3V3_SW |
 | SDA | foro "6" della DevKit: circa 100 Ω |
 | SCL | foro "7" della DevKit: circa 100 Ω |
-| uscita sonda | foro "0" della DevKit: circa 1 kΩ |
+| uscita sonda | foro "0" della DevKit: circa 1 k |
 
-## Fase 4: misura dei cavi e scelta di JP2 (pioggia) e JP3 (vento)
+## Fase 4: JP2 (pioggia) e JP3 (vento)
 
-Il contatto reed va sempre sul **pin 4**. L'altro filo può essere sul pin 2 (cavi v1.0) o sul pin 3 (cavi con i due poli centrali).
+Il contatto reed va sul **pin 4**. L'altro filo sul pin 2 (cavi v1.0) o sul pin 3 (poli centrali).
 
-1. Scheda non alimentata, nessun cappuccio su JP2 e JP3.
-2. Inserisci il cavo del sensore nella sua presa.
-3. Tieni il reed chiuso (magnete vicino).
-4. Cerca la continuità:
+1. Scheda spenta, nessun cappuccio su JP2 e JP3.
+2. Inserisci il cavo. Tieni il reed chiuso con un magnete.
+3. Cerca la continuità:
 
 | Sensore | Puntale fisso | Poi prova |
 |---------|---------------|-----------|
-| Pluviometro | reoforo alto di **D2** (lato K) | pin 1 (alto) o pin 3 (basso) di **JP2** |
-| Anemometro | reoforo alto di **D4** (lato K) | pin 1 (alto) o pin 3 (basso) di **JP3** |
+| Pluviometro | pin 3 (quello solo sul suo lato) di **D1** | pin 1 o pin 3 di **JP2** |
+| Anemometro | pin 3 di **D2** | pin 1 o pin 3 di **JP3** |
 
 | Suona verso | Cappuccio |
 |-------------|-----------|
-| pin 1 ("RJ p.2") | **1-2** |
-| pin 3 ("RJ p.3") | **2-3** |
-| nessuno dei due | il cavo non è compatibile: non mettere cappucci, ricontrolla i fili |
+| pin 1 | **1-2** |
+| pin 3 | **2-3** |
+| nessuno | cavo non compatibile: nessun cappuccio, ricontrolla |
 
-5. Allontana il magnete: il suono deve cessare.
+Posizione di D1, D2 e dei pin: da completare con il PCB.
 
 ## Fase 5: ponticelli
 
@@ -215,31 +273,32 @@ Il contatto reed va sempre sul **pin 4**. L'altro filo può essere sul pin 2 (ca
 | JP1 | J5 | USB | Esito |
 |-----|----|-----|-------|
 | chiuso | tolto | no | **uso in campo** |
-| chiuso | tolto | sì | ammesso: modulo dal PCB, bridge USB dall'USB |
+| chiuso | tolto | sì | ammesso |
 | aperto | montato | sì | **programmazione al banco** |
 | aperto | montato | no | spento |
 | aperto | tolto | - | modulo senza alimentazione: da evitare con USB |
 | chiuso | montato | no | da evitare: scarica la batteria |
-| chiuso | montato | sì | ⛔ **VIETATO**: può danneggiare il regolatore MCP1700 |
+| chiuso | montato | sì | ⛔ **VIETATO** |
 
 ### Gli altri
 
 | Ponticello | Posizione normale | Note |
 |------------|-------------------|------|
 | JP2, JP3 | 1-2 oppure 2-3 | fase 4 |
-| JP4 | **aperto** (e R10 non montata) | solo se monti R10: 1-2 = 3V3 fisso, 2-3 = 3V3_SW, e `anemo_pullup = external` |
-| JP5, JP6, JP7 | **aperti** | chiusi solo **senza** INA3221 (CH1, CH2, CH3) |
+| JP4 | aperto (R10 non montata) | con R10: 1-2 = 3V3 fisso, 2-3 = 3V3_SW, e `anemo_pullup = external` |
+| JP5, JP6, JP7 | aperti | chiusi solo **senza** INA3221 |
+| JP8 | aperto | chiuso solo con cella già protetta |
+| JP9 | **aperto** | chiuso toglie il blocco del freddo |
+| R48 / R49 | R48 (U.FL) | R49 per la SMA: **mai tutte e due** |
 
-Senza INA3221 usa cappucci da almeno 2 A.
-
-> ⚠️ Non usare `anemo_pullup = external` senza R10: il vento sarebbe inaffidabile. Non montare R10 su 3V3 fisso lasciando `internal`: circa 23 µA continui (calcolati).
+> ⚠️ Non usare `anemo_pullup = external` senza R10. Non montare R10 su 3V3 fisso lasciando `internal`.
 
 ## Fase 6: firmware della stazione (lo carichi tu)
 
-Stato al banco: **batteria scollegata, JP1 aperto, J5 montato**, DevKit inserita (porte USB verso il bordo destro), modulo LoRa montato, **antenna collegata prima di accendere**.
+Al banco: **batteria e pannello scollegati, JP1 aperto, J5 montato**, DevKit inserita, **antenna collegata**.
 
-1. Controlla `firmware/data/config.ini`. L'`id` è obbligatorio: 1-12 caratteri `A-Z a-z 0-9 - _`, diverso per ogni stazione. Usa il punto decimale, non la virgola.
-2. Collega la USB alla porta **UART** della DevKit.
+1. Controlla `firmware/data/config.ini`. `id` obbligatorio: 1-12 caratteri `A-Z a-z 0-9 - _`. Punto decimale, non virgola.
+2. USB sulla porta **UART** della DevKit.
 3. Dalla cartella `firmware` (PlatformIO del progetto: `..\.venv\Scripts\pio.exe`):
 
 ```
@@ -248,85 +307,72 @@ pio run -e station -t uploadfs
 pio device monitor
 ```
 
-> ⚠️ **`uploadfs` è obbligatorio.** Carica `config.ini` nel file system. Senza, la stazione **non trasmette**.
+> ⚠️ **`uploadfs` è obbligatorio.** Senza `config.ini` la stazione **non trasmette**.
 
-4. Nel log cerca la riga `config result`. `config result 2` = configurazione illeggibile o errata.
-5. Ambiente `station`: ha i log, serve per il collaudo al banco.
-6. **In campo usa `station-release`** (senza log), dopo il collaudo:
+4. Nel log: `config result 2` = configurazione illeggibile o errata.
+5. **In campo usa `station-release`**, dopo il collaudo: `pio run -e station-release -t upload`.
+6. Scollega la USB, **togli J5, chiudi JP1**.
 
-```
-pio run -e station-release -t upload
-```
-
-7. Scollega la USB, **togli J5, chiudi JP1**.
-
-Con J5 tolto e senza USB usa **solo** `station-release`: l'ambiente `station` alimenterebbe il chip USB spento.
-Per usare i binari di una release senza compilare: procedura in [`../firmware/README.md`](../firmware/README.md), "Dai binari della release".
-
-### Tasti
+Con J5 tolto e senza USB usa **solo** `station-release`.
+Binari di una release senza compilare: [`../firmware/README.md`](../firmware/README.md).
 
 | Tasto | Effetto |
 |-------|---------|
 | Reset della DevKit | riavvia, rilegge `config.ini`, fa subito un ciclo |
-| **SW1** premuto 3 s | ⚠️ **riscrive `config.ini` con i default** (perdi le tarature, id `ws-01`) e invia una misura |
+| **SW1** 3 s | ⚠️ **riscrive `config.ini` con i default** (perdi le tarature) |
 
 ## Fase 7: ricevitore base
 
-DevKit + modulo LoRa, senza PCB. Scheda prevista: ESP32-C6-DevKitC-1 (`da_confermare`). J5 montato, alimentazione da USB.
+DevKit + modulo radio SX1276 868 MHz, senza PCB. Scheda prevista: ESP32-C6-DevKitC-1 (`da_confermare`). J5 montato, alimentazione da USB.
 
-| Modulo LoRa | DevKit |
-|-------------|--------|
-| 1 GND | GND |
-| 2 DIO0 | GPIO23 |
-| 3 RESET | GPIO22 |
-| 4 NSS | GPIO18 |
-| 5 SCK | GPIO21 |
-| 6 MISO | GPIO20 |
-| 7 MOSI | GPIO19 |
-| 8 3V3 | 3V3 (mai 5V) |
+| Segnale del modulo | Pin su RFM95W | DevKit |
+|--------------------|---------------|--------|
+| GND | 1, 8, 10 | GND |
+| DIO0 | 14 | GPIO23 |
+| RESET | 6 | GPIO22 |
+| NSS | 5 | GPIO18 |
+| SCK | 4 | GPIO21 |
+| MISO | 2 | GPIO20 |
+| MOSI | 3 | GPIO19 |
+| 3V3 | 13 | 3V3 (mai 5V) |
 
-1. Controlla l'ordine dei pin scritto sul tuo modulo. Collega l'**antenna** prima di accendere.
-2. Copia `gateway/secrets.h.example` in `gateway/secrets.h` (ignorato da git: non versionarlo).
+Con un modulo diverso segui i nomi dei segnali, non i numeri.
+
+1. Collega l'**antenna** prima di accendere.
+2. Copia `gateway/secrets.h.example` in `gateway/secrets.h` (non versionarlo).
 
 | Voce | Valore |
 |------|--------|
 | `WIFI_SSID`, `WIFI_PASSWORD` | rete a 2,4 GHz |
-| `MQTT_HOST`, `MQTT_PORT` | broker Mosquitto (IP o nome, 1883) |
+| `MQTT_HOST`, `MQTT_PORT` | broker Mosquitto (1883) |
 | `MQTT_USER`, `MQTT_PASSWORD` | `""` se il broker è anonimo |
 
-3. Dalla cartella `firmware`: `pio run -e gateway -t upload`, poi `pio device monitor`.
-4. Nel log deve comparire `radio ready`.
+3. `pio run -e gateway -t upload`, poi `pio device monitor`. Atteso: `radio ready`.
 
 ### MQTT e Home Assistant
 
 | Topic | Contenuto |
 |-------|-----------|
 | `meteo/gateway/status` | `online` / `offline` |
-| `meteo/<id>/state` | JSON (retained) con le misure, `rssi`, `snr`, `rain_total` |
+| `meteo/<id>/state` | misure, `rssi`, `snr`, `rain_total` |
 | `homeassistant/sensor/<id>/<campo>/config` | discovery automatica |
 
-- In Home Assistant serve l'integrazione MQTT collegata allo stesso broker. Compare il dispositivo "Stazione meteo <id>".
-- Per le statistiche di pioggia usa **`rain_total`**, non `rain`. Si azzera al riavvio della base.
-- Entità non disponibili dopo 7800 s senza dati.
-- Fino a 8 stazioni.
+- Compare il dispositivo "Stazione meteo <id>".
+- Per la pioggia usa **`rain_total`** (riparte da zero al riavvio della base).
+- "Corrente di carica" (`ipan`) è quella in uscita dal caricatore. "Tensione pannello" è `vp`.
+- Entità non disponibili dopo 7800 s senza dati. Fino a 8 stazioni.
 
-## Fase 8: cablaggio di potenza
+## Fase 8: cablaggio e prova al banco
 
-Segui **[`cablaggio-alimentazione.md`](cablaggio-alimentazione.md)**: morsetti, fili, coppie di serraggio, tabella degli errori. Qui solo gli avvisi.
+Segui **[`cablaggio-alimentazione.md`](cablaggio-alimentazione.md)**: connettori, fili, ordine, errori.
 
-> ⚠️ **PERICOLO**
-> - Lavora con **fusibile della batteria estratto** e **pannello scollegato o coperto**.
-> - Etichetta ogni filo con nome e segno: i sette morsetti sono uguali.
-> - **Vale la scritta, non la forma della piazzola.** Sui morsetti la quadrata è il "-"; su J10 è il "+".
-> - Batteria invertita o uscita del caricatore invertita: **corto attraverso il caricatore**.
-> - Pannello sul morsetto batteria: **regolatore distrutto**.
-> - Nessun "-" al GND della scheda.
-> - Su J10 misura la polarità del cavo crimpato prima di collegarlo.
-> - Fusibile dentro **dopo** il controllo col tester. **Pannello per ultimo.**
+> ⚠️ Fusibile estratto e pannello staccato mentre lavori. Polarità misurata. Antenna collegata. NTC sulla cella. **Pannello per ultimo.**
 
-Poi prova al banco con [`collaudo.md`](collaudo.md) **prima** di chiudere il contenitore.
+Poi esegui [`collaudo.md`](collaudo.md) **prima** di chiudere il contenitore.
 
 ## Fase 9: montaggio meccanico
+
+> ⚠️ **Questa parte andrà aggiornata**: il contenitore va rifatto sulla nuova scheda (D-046). Morsetti, moduli, fusibile e viteria qui sotto sono quelli del progetto precedente (fusibile attuale: 2 A).
 
 Dettagli, orientamenti di stampa, viteria completa e quote da misurare: [`../cad/STAMPA.md`](../cad/STAMPA.md). Nessun pezzo è stato ancora stampato o provato.
 
@@ -382,7 +428,7 @@ Da non dimenticare:
 
 **Come modificare `config.ini`:** al banco (batteria scollegata, JP1 aperto, J5 montato) modifica `firmware/data/config.ini`, poi `pio run -e station -t uploadfs`.
 `uploadfs` sostituisce il file sulla scheda: tieni nel file **tutti** i valori già tarati.
-Per le prove puoi ridurre `interval_s` (sotto 78 s viene alzato da solo). **Rimettilo a 600.**
+Per le prove puoi ridurre `interval_s` (sotto 80 s viene alzato da solo). **Rimettilo a 600.**
 
 #### Pluviometro (`rain_mm_per_pulse`, default 0.4743 `da_confermare`)
 
@@ -424,6 +470,7 @@ Serve il log dell'ambiente `station` (riga `soil raw`), con la USB collegata.
 | `uploadfs` mai fatto o `config.ini` errato | log `station`: `config result 2` |
 | Batteria sotto 3,3 V | log: `low battery` |
 | Base spenta o fuori portata | log: `ack 0` |
-| Antenna o modulo LoRa | log: `radio error` |
+| Antenna o modulo radio | log: `radio error` |
+| Al sole non carica | LED D12 e D13 spenti: NTC staccata, cella fredda o calda, pannello invertito |
 
-Non ci sono LED di stato.
+Il firmware non ha LED di stato. D12 (rosso, in carica) e D13 (verde, carica finita) sono del caricatore.
