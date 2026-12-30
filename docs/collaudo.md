@@ -1,7 +1,10 @@
 # Procedura di collaudo
 
 > **Nulla è stato provato su hardware.** I "valori attesi" sono di progetto, calcolati o simulati, non misurati.
-> La scheda è in riprogettazione (D-044): posizioni di punti di misura e pezzi **da completare con il PCB**.
+> Scheda revisione 3.0 (disegnata, in verifica). Si intende la scheda vista dal lato componenti, con le **prese RJ in basso**.
+> **Punti di misura:** TP1 VBAT (al centro, sopra la DevKit a sinistra); TP2 3V3 (accanto a JP1); TP3 3V3_SW (bordo destro, in basso); TP4 GND (a sinistra, a metà);
+> TP5 POW (in alto, fra J26 e J20); TP6 BAT_N (angolo alto sinistro); TP7 P_N (sotto JP8); TP8 VPV (in alto a destra, accanto a C18).
+> **R50** (POW-GND, sopra la DevKit) e **R51** (VBAT-GND, a sinistra di U2) sono piazzole vuote per la 1 k di prova: **dopo la prova resta vuoto**.
 > Solo tu puoi dichiarare un requisito `validato-hardware`.
 
 Montaggio: [`manuale-montaggio.md`](manuale-montaggio.md). Cablaggio: [`cablaggio-alimentazione.md`](cablaggio-alimentazione.md).
@@ -30,7 +33,7 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
 ## S. Sicurezza elettrica (senza batteria fino a S-09)
 
 ### S-01 Controllo visivo
-- **Passi:** con la lente: ponti su U3, U4, U5, U6 e sui SOT-23; pin 1 di U3, U4, U5; fasce di D6, D7, D11; polarità di C1, C4, C7, C17, C18, C22 e dei LED; non montati R10, R33, R49, C26, C30, C31, J28.
+- **Passi:** con la lente: ponti su U3, U4, U5, U6 e sui SOT-23; pin 1 di U3, U4, U5; fasce di D6, D7, D11; polarità di C1, C4, C7, C17, C18, C22 e dei LED; non montati R10, R33, R49, R50, R51, C26, C30, C31, J28 (con la SMA: J28 e R49 montati, R48 no).
 - **Atteso:** tutto conforme (manuale fase 1).
 - **Esito:** [ ] OK [ ] NO — note: ________
 
@@ -40,14 +43,14 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
 - **Esito:** [ ] OK [ ] NO
 
 ### S-03 Regolatore e protezione della cella
-- **Strumenti:** alimentatore su J10 con limite 50-100 mA, resistenza 1 k fra VBAT e GND, antenna collegata, tester.
-- **Passi:** manuale fase 2.2. Punti BAT_N e P_N: da completare con il PCB.
+- **Strumenti:** alimentatore su J10 con limite 50-100 mA, resistenza 1 k appoggiata su R51, antenna collegata, tester.
+- **Passi:** manuale fase 2.2: misura 3V3 su TP2, la protezione fra TP6 e TP7. Alla fine togli la 1 k.
 - **Atteso:** 3V3 3,23-3,37 V; 3V3_SW circa 0; scarica eccessiva fra 2,3 e 2,5 V (più 0,02-0,04), ripresa fra 2,9 e 3,1 V col DW01A H&M (se non riprende: JP8 chiuso per un istante, con alimentatore limitato); carica eccessiva fra 4,27 e 4,39 V, ripresa circa 4,1 V o prima, con il carico.
 - **Esito:** [ ] OK [ ] NO — 3V3 ____ stacco ____ ripresa ____ carica ____
 
 ### S-04 Caricatore e blocco del freddo
-- **Strumenti:** alimentatore su J19 con limite 200-300 mA, resistenza 1 k fra POW e GND, antenna collegata, tester.
-- **Passi:** manuale fase 2.3. Punto VPV: da completare con il PCB.
+- **Strumenti:** alimentatore su J19 con limite 200-300 mA, resistenza 1 k appoggiata su R50, antenna collegata, tester.
+- **Passi:** manuale fase 2.3: POW su TP5, ingresso del caricatore su TP8. Alla fine togli la 1 k.
 - **Atteso:** POW fra circa 4,0 e 4,2 V (max 4,6); con NTC staccata POW circa 0; col ghiaccio blocco a circa 1,6 °C (0,3-2,9), ripresa a circa 3,7 °C (2,5-5,0). Acqua e ghiaccio: mescola e aspetta. Un mancato blocco, da solo, non prova un guasto (tolleranza minima 0,3 °C).
 - **Esito:** [ ] OK [ ] NO — POW ____
 
@@ -72,7 +75,7 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
 - **Esito:** [ ] OK [ ] NO — V = ______
 
 ### S-09 Negativi separati, a cablaggio fatto
-- **Passi:** tutto cablato, **fusibile estratto, pannello staccato**: con **POW a 0 V** (misuralo prima), continuità fra il "-" di J10 e il punto GND. Nessun filo sui pin GND accanto ai canali dell'INA3221.
+- **Passi:** tutto cablato, **fusibile estratto, pannello staccato**: con **POW (TP5) a 0 V** (misuralo prima), continuità fra TP6 (il "-" di J10) e TP4. Nessun filo sui pin GND accanto ai canali dell'INA3221.
 - **Atteso:** nessuna continuità.
 - **Esito:** [ ] OK [ ] NO
 
@@ -81,9 +84,9 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
 ## V. Tensioni a stazione montata
 
 ### V-01 VBAT
-- **Passi:** pannello scollegato; misura la batteria a J10 (pin 1 verso pin 2) e il punto VBAT verso GND.
+- **Passi:** pannello scollegato; misura la batteria fra la vite CH2 di J20 (+ della batteria) e TP6, poi TP1 verso TP4.
 - **Atteso:** quasi uguali a riposo; cella fra 3,3 e 4,2 V.
-- **Esito:** [ ] OK [ ] NO — J10 ____ VBAT ____
+- **Esito:** [ ] OK [ ] NO — batteria ____ VBAT ____
 
 ### V-02 3V3
 - **Passi:** assetto Campo, a riposo e durante un ciclo.
@@ -237,11 +240,11 @@ Ciclo subito: **reset della DevKit**, non SW1. Puoi ridurre `interval_s` (effett
   6. Togli il ponte senza cambiare portata.
   7. Leggi quando è stabile. Hai meno di 10 minuti.
   8. **Rimetti il ponte prima del ciclo successivo.** Altrimenti la scheda si riavvia o salta il fusibile del tester.
-- **Atteso:** **<= 80 µA** (spec 01). Calcolato: **30 µA tipici, 56 peggiori** (`hardware/README.md`).
+- **Atteso:** **<= 80 µA** (spec 01). Calcolato: **30 µA tipici, 60 peggiori** (`hardware/README.md`).
 - **Esito:** [ ] OK [ ] NO — I = ______ µA
 
 ### C-02 Riposo con reed dell'anemometro chiuso
-- **Passi:** fusibile estratto, ferma il rotore col magnete sul reed (verifica: pin 3 di D2 verso GND suona, con JP3 montato). Ripeti C-01.
+- **Passi:** fusibile estratto, ferma il rotore col magnete sul reed (verifica: il piedino destro di D2 verso TP4 suona, con JP3 montato). Ripeti C-01.
 - **Atteso:** con R10 assente uguale a C-01. Solo con R10 su 3V3 fisso: circa 33 µA in più.
 - **Esito:** [ ] OK [ ] NO — I = ______ µA
 
@@ -311,7 +314,7 @@ Disegno: `cad/` (vedi `cad/STAMPA.md`). Nessun grado IP è dichiarato: i metodi 
 
 ### M-04 Scheda da JLCPCB (PRD-03)
 - **Passi:** completa `PRIMA-DI-ORDINARE.md`, ordina tu; alla consegna conta i fori e controlla le dimensioni.
-- **Atteso:** solo circuito nudo, 2 strati, dimensioni da completare con il PCB.
+- **Atteso:** solo circuito nudo, 2 strati, 100 x 121 mm.
 - **Esito:** [ ] OK [ ] NO
 
 ### M-05 Sistema completo (SYS-01, SYS-02)

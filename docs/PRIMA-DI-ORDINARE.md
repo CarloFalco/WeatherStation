@@ -1,49 +1,57 @@
 # Prima di ordinare il PCB
 
-> **NON ORDINARE ORA**: la scheda è in riprogettazione (D-044). I gerber attuali e quelli di `v4.0.0-alpha.4` sono superati.
-> Anche il PDF 1:1, lo STEP e `meccanica.yaml` sono della scheda vecchia: non usarli per questi controlli.
+> **NON ORDINARE ORA**: la scheda rev 3.0 è disegnata ma **ancora in verifica**. I gerber di `v4.0.0-alpha.4` sono superati.
 
 Controlli da fare con i pezzi in mano. Finché una casella è vuota, non ordinare.
 Se qualcosa non torna, annota cosa e di quanto, e fermati.
 
 Servono: stampante, righello o calibro, tester, i pezzi elencati sotto. La lista completa è in `hardware/fab/weatherstation_bom.csv`.
 
-## 1. Stampa in scala reale (quando il nuovo PCB c'è)
-- [ ] Stampa il nuovo PDF di montaggio al **100%**, senza "adatta alla pagina".
-- [ ] Controlla la linea di riferimento e le misure della scheda: **da completare con il PCB**.
+## 1. Stampa in scala reale
+- [ ] Stampa `hardware/fab/weatherstation_pcb_1a1_montaggio.pdf` al **100%**, senza "adatta alla pagina".
+- [ ] La linea di controllo in alto misura **100,0 mm** (accettabile 99,7-100,3). Altrimenti correggi la scala e ristampa.
+- [ ] Il contorno della scheda misura **100 x 121 mm**.
 - [ ] Incolla il foglio su cartone sottile, per infilare i piedini.
 
 ## 2. Pezzi da appoggiare sul foglio
 
-**Modulo radio RFM95W (U6)**
+**Modulo radio RFM95W (U6)**, a sinistra in basso
 - [ ] Sul retro del modulo è segnata la casella **868 MHz**.
 - [ ] Misura circa 16 x 16 mm, 16 piazzole a mezzo foro, passo 2 mm.
 - [ ] I nomi sul retro coincidono con: 1 GND, 2 MISO, 3 MOSI, 4 SCK, 5 NSS, 6 RESET, 7 DIO5, 8 GND, 9 ANA (antenna), 10 GND, 11 DIO3, 12 DIO4, 13 3.3V, 14 DIO0, 15 DIO1, 16 DIO2.
 - [ ] Le piazzole del foglio sporgono dal modulo: ci arriva la punta del saldatore.
+- [ ] Sul foglio il pin 1 è in basso a destra, ANA in alto a sinistra.
 
-**Antenna (J27 U.FL o J28 SMA)**
+**Antenna (J27 U.FL o J28 SMA)**, bordo sinistro
 - [ ] Hai scelto quale dei due: J27 con R48, oppure J28 con R49.
 - [ ] Il cavetto si innesta sul connettore scelto (U.FL-SMA, oppure SMA-SMA con J28) e finisce su un'antenna **868 MHz, 50 Ω**.
-- [ ] J28, se usato, è l'Amphenol 901-143: piedini e forma coincidono.
+- [ ] J28, se usato, è l'Amphenol 901-143: piedini e forma coincidono; sporge dal bordo sinistro di circa 6,8 mm.
 
-**Induttanza L1**
+**Induttanza L1**, in alto al centro
 - [ ] 47 µH (per il pannello da 6 V), schermata, 12 x 12 mm, altezza circa 8 mm, saturazione almeno 2 A.
 
-**Connettori JST**
+**Connettori JST**, bordo alto a sinistra
 - [ ] J10: JST XH 2 poli, passo 2,50.
 - [ ] J26: JST PH 2 poli, passo 2,00.
 - [ ] Hai i connettori volanti e i contatti (XHP-2 + SXH, PHR-2 + SPH).
 
-**Morsetti a vite**
-- [ ] J19 (2 poli) e J20 (4 poli): passo **5,08 mm**.
+**Morsetti a vite**, bordo alto
+- [ ] J19 (2 poli, a destra) e J20 (4 poli, al centro sinistra): passo **5,08 mm**, corpi dentro la sagoma, viti raggiungibili da sopra.
+- [ ] Oltre il bordo alto restano 20-25 mm per piegare i cavi.
 
-**Prese RJ (J11-J16)**
-- [ ] I 6 piedini e i 2 perni cadono al centro dei cerchi; i cavi si inseriscono e si sganciano.
+**Prese RJ (J11-J16)**, bordo basso
+- [ ] I 6 piedini e i 2 perni cadono al centro dei cerchi.
+- [ ] La faccia della presa è a filo del bordo; sei affiancate ci stanno; i cavi si inseriscono e si sganciano.
 
-**DevKit ESP32-C6 (U1)**
+**DevKit ESP32-C6 (U1)**, a destra
 - [ ] File di pin a **22,86 mm**, 16 pin per lato.
 - [ ] Versione della DevKit: controllati gli schemi **v1.2 e v1.4**. Se è un'altra, segnalalo.
 - [ ] Il ponticello **J5** ("ESP_3V3") si può togliere.
+- [ ] Le prese USB guardano il bordo destro; il cavo si inserisce. L'antenna della DevKit sporge verso l'interno della scheda.
+
+**Altri pezzi**
+- [ ] SW1 (bordo destro), D12 e D13 (in alto a destra), F1 (sotto JP5-JP7).
+- [ ] Elettrolitici nei loro cerchi: C4 (in basso a sinistra), C18 (in alto a destra), C22 (sotto J20), C1, C7, C17.
 
 ## 3. Batteria, NTC, pannello
 
@@ -89,15 +97,18 @@ L'ordine lo fai tu, **solo dopo che l'avviso in testa è stato tolto**. File: `h
 | Voce | Valore |
 |------|--------|
 | Base Material | FR-4 |
+| PCB Qty | a tua scelta (nessun documento del progetto la fissa) |
 | Layers | 2 |
-| Dimensions | da completare con il PCB |
+| Dimensions | 100 x 121 mm (oltre 100 x 100 il prezzo può salire) |
 | PCB Thickness | 1,6 mm (la linea d'antenna è calcolata per questo spessore) |
 | Outer Copper Weight | 1 oz |
 | PCB Color | a scelta |
 | Surface Finish | HASL lead free |
 | PCB Assembly | **No** (scheda nuda) |
 
-- [ ] Anteprima: contorno, fori di fissaggio, connettori e scritte: **da completare con il PCB**.
+- [ ] Anteprima: contorno rettangolare, 4 fori di fissaggio, J20 e J19 in alto, 6 prese RJ in basso, scritta "WeatherStation v3.0" leggibile.
+- [ ] Rileggi le capacità su https://jlcpcb.com/capabilities/pcb-capabilities (estratto in `docs/riferimenti/jlcpcb_capabilities.md`). La scheda usa piste da 0,4 mm in su e isolamento 0,25 mm.
+- [ ] Alcune sigle in serigrafia sono alte 0,8 mm, sotto il minimo di 1,0 mm di JLCPCB: possono venire poco leggibili. Non è un difetto elettrico.
 - [ ] Se JLCPCB propone una modifica ai file, non accettarla alla cieca.
 
 ## Fatto

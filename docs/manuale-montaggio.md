@@ -1,7 +1,7 @@
 # Manuale di montaggio: stazione meteo e ricevitore base
 
 > **Nulla è stato provato su hardware.** Scheda, firmware e parti stampate sono `progettato` o `verificato-software`.
-> La scheda è in riprogettazione (D-044): **il PCB nuovo non c'è ancora**. Dove serve una posizione leggi "da completare con il PCB".
+> Scheda revisione 3.0 (100 x 121 mm): **disegnata, in verifica**. Figura: `hardware/fab/weatherstation_3d_top.png`.
 > **Non ordinare** la scheda finché [`PRIMA-DI-ORDINARE.md`](PRIMA-DI-ORDINARE.md) lo vieta.
 > Il collaudo è in [`collaudo.md`](collaudo.md). Se qualcosa non torna, fermati e annotalo.
 
@@ -23,6 +23,39 @@
 >
 > **NEGATIVI.** Il "-" di J10 **non** è il GND della scheda. Non unirli mai. (Il "-" del pannello invece è il GND.)
 
+## Mappa della scheda
+
+Si intende la scheda vista dal lato componenti, con le **prese RJ in basso**.
+
+| Dove | Che cosa c'è |
+|------|--------------|
+| Bordo alto, da sinistra | J10 batteria, J26 NTC, J20 (POW, CH1, CH2, CH3), L1, D6 e D7, J19 pannello |
+| In alto a sinistra | protezione cella (U4, Q7, Q8), JP8; più sotto blocco gelo (U5), JP9 |
+| Sotto J20 | JP5, JP6, JP7, C22, F1 |
+| In alto a destra | caricatore (U3, C18, R22), LED D12 "CARICA" e D13 "PIENA" |
+| Bordo sinistro | J27 (U.FL), sotto J28 (SMA, non montata) |
+| A sinistra, in basso | radio U6, C4 |
+| A destra, al centro | DevKit, con le prese USB sul bordo destro |
+| Sotto la DevKit | JP1, J18, SW1, JP4 |
+| Fascia in basso | BAV99 D1-D5, JP2, JP3 |
+| Bordo basso, da sinistra | J11 BME280, J12 INA3221, J13 AS5600, J14 TERRENO, J15 PIOGGIA, J16 ANEMOM. |
+
+| Punto di misura | Rete | Dove |
+|-----------------|------|------|
+| TP1 | VBAT | al centro, sopra il lato sinistro della DevKit |
+| TP2 | 3V3 | accanto a JP1, alla sua destra |
+| TP3 | 3V3_SW | bordo destro, in basso, accanto a C10 |
+| TP4 | GND | a sinistra, a metà altezza, sopra la scritta di JP1 |
+| TP5 | POW | in alto, fra J26 e J20 |
+| TP6 | BAT_N | angolo alto sinistro, sotto J10 |
+| TP7 | P_N | a sinistra, sotto JP8 |
+| TP8 | VPV | in alto a destra, accanto a C18 |
+
+**Piazzole di prova, da lasciare vuote:** **R50** (1 k, POW-GND), coricata sopra il lato sinistro della DevKit; **R51** (1 k, VBAT-GND), in piedi a sinistra di U2.
+
+**Pezzi che NON si montano:** R10, R33, C26, C30, C31, R50, R51, e con l'antenna U.FL anche J28 e R49.
+Se usi la SMA: monta J28 e R49, e **non** montare R48 (J27 resta inutilizzato).
+
 ## Ordine delle fasi
 
 | Fase | Cosa | Batteria collegata |
@@ -43,8 +76,8 @@
 
 | Cosa | Note |
 |------|------|
-| PCB nuovo | dimensioni da completare con il PCB |
-| Componenti di `hardware/fab/weatherstation_bom.csv` | non montare: R10, R33, R49, C26, C30, C31, J28 |
+| PCB WeatherStation v3.0 | 100 x 121 mm |
+| Componenti di `hardware/fab/weatherstation_bom.csv` | non montare: R10, R33, R49, R50, R51, C26, C30, C31, J28 |
 | ESP32-C6-DevKitC-1 | |
 | Modulo radio HopeRF RFM95W 868 MHz (U6) | si salda sulla scheda |
 | Antenna 868 MHz 50 Ω con cavetto U.FL-SMA da pannello | obbligatoria |
@@ -66,7 +99,7 @@ Minuteria e parti meccaniche: [`../cad/STAMPA.md`](../cad/STAMPA.md) (da aggiorn
 
 ## Fase 1: saldatura del PCB
 
-Le posizioni dei pezzi sono **da completare con il PCB**. Segui sempre la serigrafia.
+Segui sempre la serigrafia e la mappa qui sopra. I valori degli SMD non sono scritti sulla scheda: usa le tabelle o la BOM.
 
 ### 1.1 SMD a mano: prima di tutto
 
@@ -74,22 +107,22 @@ Saldali a scheda ancora vuota. Metodo: stagna una piazzola, appoggia il pezzo, f
 
 > ⚠️ **Molti SOT-23 sono identici a vista** (transistor e diodi diversi). Apri **una sola busta alla volta** e saldali tutti prima di passare alla successiva.
 
-| N. | Pezzi | Orientamento e note |
-|----|-------|---------------------|
-| 1 | U3 (CN3791, SSOP-10) | punto del pin 1 sul pin 1 della serigrafia |
-| 2 | U4 (DW01A, SOT-23-6) | attenzione: entra anche girato. Punto del pin 1 |
-| 3 | U5 (LM2903B, SOIC-8) | punto o tacca del pin 1 |
-| 4 | D1-D5 (BAV99) | SOT-23: entra in un solo verso |
-| 5 | D9, D10, D14 (BAT54); D8 (BZX84C10) | come sopra |
-| 6 | Q1, Q7, Q8 (AO3400A) | come sopra |
-| 7 | Q4, Q5, Q10 (AO3401A) | come sopra |
-| 8 | Q6 (MMBT3906); Q9, Q11 (MMBT3904) | come sopra |
-| 9 | Resistenze e condensatori 0805 (tabella) | nessun verso. I ceramici non hanno scritte: non mescolarli |
-| 10 | R1 (0R15, 1206), C19 (10 µF 50 V), C23 (10 µF 25 V) | non scambiare C19 e C23. R33 non si monta |
-| 11 | D6, D7 (STPS2H100A) | **fascia = K**, come in serigrafia |
-| 12 | U6 (radio RFM95W) | vedi 1.2 |
-| 13 | J27 (U.FL) | salda prima il segnale, poi le masse, senza insistere |
-| 14 | L1 (47 µH) | nessun verso. Serve molto calore |
+| N. | Pezzi | Dove | Orientamento e note |
+|----|-------|------|---------------------|
+| 1 | U3 (CN3791, SSOP-10) | in alto a destra | pin 1 **in alto a destra** (segno in serigrafia) |
+| 2 | U4 (DW01A, SOT-23-6) | in alto a sinistra | entra anche girato: pin 1 **in alto a sinistra** |
+| 3 | U5 (LM2903B, SOIC-8) | a sinistra, sotto U4 | pin 1 **in alto a sinistra** |
+| 4 | D1-D5 (BAV99) | fascia in basso, vicino alle prese RJ | entra in un solo verso |
+| 5 | D9, D10, D14 (BAT54); D8 (BZX84C10) | D9, D10, D14 in alto a sinistra; D8 sotto i morsetti del pannello | come sopra |
+| 6 | Q1, Q7, Q8 (AO3400A) | in alto a sinistra | come sopra |
+| 7 | Q4, Q5, Q10 (AO3401A) | in alto a destra, vicino a J19 | come sopra |
+| 8 | Q6 (MMBT3906); Q9, Q11 (MMBT3904) | a sinistra, protezione e blocco gelo | come sopra |
+| 9 | Resistenze e condensatori 0805 (tabella) | tre zone: sinistra, caricatore, sotto la DevKit (C25, R27, R28) | nessun verso. I ceramici non hanno scritte: non mescolarli |
+| 10 | R1 (0R15, 1206), C19 (10 µF 50 V), C23 (10 µF 25 V) | R1 e C23 accanto a L1; C19 sotto D7 | non scambiare C19 e C23. R33 non si monta |
+| 11 | D6, D7 (STPS2H100A) | bordo alto, a destra di L1 | **fascia (K) a sinistra** |
+| 12 | U6 (radio RFM95W) | a sinistra, in basso | vedi 1.2 |
+| 13 | J27 (U.FL) | bordo sinistro | salda prima il segnale, poi le masse, senza insistere |
+| 14 | L1 (47 µH) | in alto, al centro | nessun verso. Serve molto calore |
 
 **SMD 0805**
 
@@ -119,7 +152,7 @@ Saldali a scheda ancora vuota. Metodo: stagna una piazzola, appoggia il pezzo, f
 ### 1.2 Modulo radio RFM95W (U6)
 
 1. Lato componenti **in alto**. Le scritte dei pin sono **sul retro**: prima di appoggiarlo, segna l'angolo del pin 1 (GND) e di "ANA".
-2. Fai coincidere "ANA" con il pin 9 della serigrafia.
+2. Sulla scheda il pin 1 (segno a triangolo) è **in basso a destra**, "ANA" (pin 9) **in alto a sinistra**, verso J27.
 3. Salda un angolo, allinea, salda l'angolo opposto, poi tutte le **16** piazzole, masse comprese.
 4. Controlla con la lente: nessun ponte fra piazzole vicine (passo 2 mm).
 
@@ -127,21 +160,25 @@ Saldali a scheda ancora vuota. Metodo: stagna una piazzola, appoggia il pezzo, f
 
 Dal più basso al più alto. Misura ogni resistenza prima di saldarla.
 
-| N. | Componenti | Orientamento e note |
-|----|------------|---------------------|
-| 1 | Resistenze (tabella sotto) | **R10 resta vuota** |
-| 2 | D11 (SA5.0A) | fascia = K |
-| 3 | Ceramici: C2, C3 (1 µF); C10 (**10 nF**); C5, C6, C8, C9, C11-C16 (100 nF) | nessun verso |
-| 4 | Ponticelli JP1-JP9, J18 | |
-| 5 | SW1; D12 (rosso), D13 (verde) | LED: gamba corta (catodo) nella piazzola del K |
-| 6 | J10 (XH), J26 (PH) | verso come in serigrafia |
-| 7 | U2, Q2, Q3 (TO-92) | lato piatto come in serigrafia; verifica la piedinatura del produttore |
-| 8 | Strip femmina 2 x 16 per la DevKit | infilale sulla DevKit per allinearle, poi toglila |
-| 9 | Elettrolitici: C1, C7, C17 (10 µF); C4 (220 µF); C18 (100 µF 35 V); C22 (47 µF) | **polarizzati**: + nella piazzola "+"; la banda è il - |
-| 10 | Morsetti J19 (2 poli), J20 (4 poli) | imbocco dei fili verso l'esterno |
-| 11 | Prese RJ J11-J16 | a filo del bordo |
-| 12 | F1 | nessun verso |
-| 13 | J28 (SMA) | **solo** se usi la SMA con R49 |
+| N. | Componenti | Dove | Orientamento e note |
+|----|------------|------|---------------------|
+| 1 | Resistenze (tabella sotto) | sotto la DevKit; R22 e R25 in alto a destra | **R10, R50, R51 restano vuote** |
+| 2 | D11 (SA5.0A) | sotto la DevKit, a destra | fascia (K) **in alto** |
+| 3 | Ceramici: C2, C3 (1 µF); C10 (**10 nF**); C5, C6, C8, C9, C11-C16 (100 nF) | centro e basso | nessun verso |
+| 4 | Ponticelli JP1-JP9, J18 | vedi mappa | |
+| 5 | SW1; D12 (rosso), D13 (verde) | SW1 bordo destro; LED in alto a destra | LED: gamba corta (catodo) **a sinistra**, nella piazzola quadrata |
+| 6 | J10 (XH), J26 (PH) | bordo alto, a sinistra | verso come in serigrafia: su J10 il **+ è a destra** |
+| 7 | U2 | al centro, a sinistra della DevKit | lato piatto **verso le prese RJ** |
+| 8 | Q2, Q3 (TO-92) | sotto la DevKit | lato piatto **verso le prese RJ** |
+| 9 | Strip femmina 2 x 16 per la DevKit | a destra, al centro | infilale sulla DevKit per allinearle, poi toglila |
+| 10 | C1, C17, C7 (10 µF) | centro | **+ in alto** per C1 e C17, **a sinistra** per C7 |
+| 11 | C4 (220 µF) | in basso a sinistra | **+ a sinistra** |
+| 12 | C18 (100 µF 35 V) | in alto a destra | **+ a destra** |
+| 13 | C22 (47 µF) | sotto J20 | **+ a sinistra** |
+| 14 | Morsetti J19 (2 poli), J20 (4 poli) | bordo alto | imbocco dei fili verso l'esterno |
+| 15 | Prese RJ J11-J16 | bordo basso | a filo del bordo |
+| 16 | F1 | sotto JP5-JP7 | nessun verso |
+| 17 | J28 (SMA) | bordo sinistro | **solo** se usi la SMA, con R49 |
 
 | Valore | Sigle |
 |--------|-------|
@@ -187,7 +224,7 @@ L'alimentatore fa la parte della cella. Prepara un cavo JST XH; **controlla la p
 
 1. Cappucci su **JP5 e JP6**. JP8 aperto. JP1 chiuso. DevKit assente. Nulla su J19.
 2. **Collega l'antenna**: il modulo radio riceve i 3,3 V.
-3. Collega la **1 k fra VBAT e GND**. Senza, i condensatori (circa 240 µF) nascondono lo scatto per minuti. Sulla scheda ci saranno piazzole per questo carico: da completare con il PCB.
+3. Appoggia una **1 k sulle piazzole R51** (VBAT-GND, in piedi a sinistra di U2): infila i reofori senza saldare e controlla col tester che fra TP1 e TP4 ci sia circa 1 k. Senza questo carico i condensatori (circa 240 µF) nascondono lo scatto per minuti.
 4. Alimentatore a **3,7 V**, limite **50-100 mA**. Collega a J10.
 
 | Punto (verso GND) | Atteso |
@@ -195,14 +232,14 @@ L'alimentatore fa la parte della cella. Prepara un cavo JST XH; **controlla la p
 | POW, VBAT | circa 3,7 V |
 | 3V3 | 3,23-3,37 V (datasheet MCP1700, ±2%) |
 | 3V3_SW | circa 0 V |
-| fra i due pin di JP8 (reti BAT_N e P_N) | circa 0 V (protezione chiusa) |
+| fra TP6 (BAT_N) e TP7 (P_N) | circa 0 V (protezione chiusa) |
 
-I punti di misura su BAT_N, P_N e VPV saranno sulla scheda: da completare con il PCB.
+TP4 (GND) è il riferimento. TP5 = POW, TP1 = VBAT, TP2 = 3V3, TP3 = 3V3_SW.
 
-5. **Scarica eccessiva:** abbassa piano la tensione. Intorno a **2,3-2,5 V** (più 0,02-0,04 V) la protezione apre: la tensione fra i pin di JP8 sale nettamente e VBAT crolla. Risali: col DW01A di H&M Semi deve riprendere intorno a **2,9-3,1 V**. Altri produttori possono richiedere il caricatore. Se non riprende, chiudi JP8 per un istante, con l'alimentatore limitato in corrente.
-6. **Carica eccessiva** (facoltativa): sali piano fino a **4,4 V, mai oltre**. Intorno a 4,27-4,39 V la protezione blocca solo la carica: la scheda resta accesa e fra i pin di JP8 compaiono pochi decimi di volt. Sotto circa 4,1 V torna a 0; con il carico collegato può riprendere anche prima.
+5. **Scarica eccessiva:** abbassa piano la tensione. Intorno a **2,3-2,5 V** (più 0,02-0,04 V) la protezione apre: la tensione fra TP6 e TP7 sale nettamente e VBAT crolla. Risali: col DW01A di H&M Semi deve riprendere intorno a **2,9-3,1 V**. Altri produttori possono richiedere il caricatore. Se non riprende, chiudi JP8 per un istante, con l'alimentatore limitato in corrente.
+6. **Carica eccessiva** (facoltativa): sali piano fino a **4,4 V, mai oltre**. Intorno a 4,27-4,39 V la protezione blocca solo la carica: la scheda resta accesa e fra TP6 e TP7 compaiono pochi decimi di volt. Sotto circa 4,1 V torna a 0; con il carico collegato può riprendere anche prima.
 7. Se non succede quanto scritto, **non collegare la batteria**: controlla U4, Q7, Q8, R31, R32, R36.
-8. Spegni, stacca l'alimentatore e togli la 1 k.
+8. Spegni, stacca l'alimentatore e **togli la 1 k da R51**.
 
 Non provare il corto circuito né la batteria invertita.
 
@@ -212,10 +249,10 @@ L'alimentatore fa la parte del pannello. **Togli prima l'alimentatore da J10: ma
 
 1. Cappucci su **JP5, JP6, JP7**. JP9 **aperto**. NTC collegata a J26, a temperatura ambiente.
 2. Antenna collegata. Alimentatore a **7,5 V** (circa la tensione a vuoto stimata del pannello), limite **200-300 mA**. + su J19 "+".
-3. POW deve stare fra circa **4,0 e 4,2 V** (può oscillare, massimo 4,6 V): senza batteria è normale.
-4. Spegni. Collega la **1 k fra POW e GND**. Aspetta che POW scenda a circa 0, **stacca la NTC**, riaccendi: POW deve restare circa 0 (carica bloccata).
+3. POW (TP5) deve stare fra circa **4,0 e 4,2 V** (può oscillare, massimo 4,6 V): senza batteria è normale. Su TP8 (VPV) si legge la tensione che arriva al caricatore.
+4. Spegni. Appoggia la **1 k sulle piazzole R50** (POW-GND, sopra la DevKit). Aspetta che POW scenda a circa 0, **stacca la NTC**, riaccendi: POW deve restare circa 0 (carica bloccata) e TP8 molto sotto i 7,5 V.
 5. Facoltativo: NTC chiusa in un sacchetto, in acqua e ghiaccio: mescola e aspetta. La carica si blocca (circa 1,6 °C) e riprende scaldandola (circa 3,7 °C). La tolleranza minima è 0,3 °C: un mancato blocco, da solo, non prova un guasto.
-6. Spegni, ricollega la NTC e togli la 1 k. **Togli i cappucci** JP5, JP6, JP7 (lasciali solo se non userai l'INA3221).
+6. Spegni, ricollega la NTC e **togli la 1 k da R50**. **Togli i cappucci** JP5, JP6, JP7 (lasciali solo se non userai l'INA3221).
 
 I valori di corrente e i LED si controllano con la batteria vera (collaudo P-02).
 
@@ -260,8 +297,8 @@ Il contatto reed va sul **pin 4**. L'altro filo sul pin 2 (cavi v1.0) o sul pin 
 
 | Sensore | Puntale fisso | Poi prova |
 |---------|---------------|-----------|
-| Pluviometro | pin 3 (quello solo sul suo lato) di **D1** | pin 1 o pin 3 di **JP2** |
-| Anemometro | pin 3 di **D2** | pin 1 o pin 3 di **JP3** |
+| Pluviometro | **D1** (vicino a J15): il piedino solo, sul lato destro | pin 1 (in alto, "RJ p.2") o pin 3 (in basso, "RJ p.3") di **JP2** |
+| Anemometro | **D2** (vicino a J16): il piedino solo, sul lato destro | pin 1 (in alto) o pin 3 (in basso) di **JP3** |
 
 | Suona verso | Cappuccio |
 |-------------|-----------|
@@ -269,7 +306,7 @@ Il contatto reed va sul **pin 4**. L'altro filo sul pin 2 (cavi v1.0) o sul pin 
 | pin 3 | **2-3** |
 | nessuno | cavo non compatibile: nessun cappuccio, ricontrolla |
 
-Posizione di D1, D2 e dei pin: da completare con il PCB.
+JP2 e JP3 sono appena sopra le prese J14-J15 e J15-J16.
 
 ## Fase 5: ponticelli
 
@@ -287,14 +324,16 @@ Posizione di D1, D2 e dei pin: da completare con il PCB.
 
 ### Gli altri
 
-| Ponticello | Posizione normale | Note |
-|------------|-------------------|------|
-| JP2, JP3 | 1-2 oppure 2-3 | fase 4 |
-| JP4 | aperto (R10 non montata) | con R10: 1-2 = 3V3 fisso, 2-3 = 3V3_SW, e `anemo_pullup = external` |
-| JP5, JP6, JP7 | aperti | chiusi solo **senza** INA3221 |
-| JP8 | aperto | chiuso solo con cella già protetta |
-| JP9 | **aperto** | chiuso toglie il blocco del freddo |
-| R48 / R49 | R48 (U.FL) | R49 per la SMA: **mai tutte e due** |
+| Ponticello | Dove | Posizione normale | Note |
+|------------|------|-------------------|------|
+| JP1 | a sinistra, sotto la DevKit | chiuso in campo | tabella sopra |
+| JP2, JP3 | fascia in basso | 1-2 (in alto) oppure 2-3 | fase 4 |
+| JP4 | bordo destro, sotto SW1 | aperto (R10 non montata) | 1-2 = i due pin a sinistra = 3V3 fisso; 2-3 = 3V3_SW; con R10 `anemo_pullup = external` |
+| JP5, JP6 | sotto J20, una sopra l'altra: JP6 in alto, JP5 in basso | aperti | chiusi solo **senza** INA3221 |
+| JP7 | a destra di JP6 | aperto | come sopra |
+| JP8 | angolo alto sinistro ("NO PROT.") | aperto | chiuso solo con cella già protetta |
+| JP9 | a sinistra, a metà ("NO GELO") | **aperto** | chiuso toglie il blocco del freddo |
+| R48 / R49 | sotto J27 | R48 (U.FL) | R49 per la SMA: **mai tutte e due** |
 
 > ⚠️ Non usare `anemo_pullup = external` senza R10. Non montare R10 su 3V3 fisso lasciando `internal`.
 
@@ -303,7 +342,7 @@ Posizione di D1, D2 e dei pin: da completare con il PCB.
 Al banco: **batteria e pannello scollegati, JP1 aperto, J5 montato**, DevKit inserita, **antenna collegata**.
 
 1. Controlla `firmware/data/config.ini`. `id` obbligatorio: 1-12 caratteri `A-Z a-z 0-9 - _`. Punto decimale, non virgola.
-2. USB sulla porta **UART** della DevKit.
+2. USB sulla porta **UART** della DevKit (bordo destro, quella in basso).
 3. Dalla cartella `firmware` (PlatformIO del progetto: `..\.venv\Scripts\pio.exe`):
 
 ```

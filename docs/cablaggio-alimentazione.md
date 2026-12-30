@@ -2,7 +2,7 @@
 
 Stato: `progettato`. **Nulla è stato provato su hardware.**
 Fonti: `docs/spec/01-elettronica.md`, `hardware/README.md`, `hardware/fab/weatherstation_bom.csv`, D-044, D-045, D-047 ... D-051.
-Le posizioni sulla scheda nuova sono **da completare con il PCB**.
+Scheda revisione 3.0, disegnata e in verifica. Si intende la scheda vista dal lato componenti, con le **prese RJ in basso**.
 
 ## ⚠️ Pericoli
 
@@ -15,14 +15,15 @@ Le posizioni sulla scheda nuova sono **da completare con il PCB**.
 
 ## Che cosa si collega
 
-| Dove | Riferimento | Cosa | Poli |
-|------|-------------|------|------|
-| Morsetto PANNELLO | J19 | pannello solare | 1 = +, 2 = - (il "-" è il GND della scheda) |
-| Connettore JST XH | J10 | batteria | 1 = +, 2 = - |
-| Morsetto a 4 vie | J20 | fili volanti dell'INA3221 | 1 = POW, 2 = CH1, 3 = CH2, 4 = CH3 |
-| Presa RJ "INA3221" | J12 | dati e alimentazione del modulo | pin 2 GND, 3 SCL, 4 SDA, 5 VS (3V3_SW) |
-| Connettore JST PH | J26 | sonda NTC sulla cella | senza polarità |
-| U.FL oppure SMA | J27 o J28 | antenna 868 MHz | - |
+| Connettore | Dove sulla scheda | Cosa | Poli, da sinistra |
+|------------|-------------------|------|-------------------|
+| J10, JST XH | bordo alto, a sinistra ("BATTERIA") | batteria | **- (pin 2), + (pin 1)**: il + è a destra |
+| J26, JST PH | bordo alto, a destra di J10 ("NTC") | sonda NTC sulla cella | senza polarità |
+| J20, morsetto a 4 vie | bordo alto, al centro sinistra | fili volanti INA3221 | POW, CH1, CH2, CH3 |
+| J19, morsetto a 2 vie | bordo alto, a destra ("PANNELLO max 28V") | pannello solare | + (pin 1), - (pin 2); il "-" è il GND |
+| J12, presa RJ | bordo basso, seconda da sinistra | dati e alimentazione INA3221 | pin 2 GND, 3 SCL, 4 SDA, 5 VS (3V3_SW) |
+| J27, U.FL | bordo sinistro, a metà | antenna 868 MHz | - |
+| J28, SMA (di norma non montata) | bordo sinistro, sotto J27 | antenna, in alternativa | - |
 
 Vale la **scritta** sulla scheda, non la forma della piazzola.
 
@@ -77,7 +78,7 @@ Gli altri pin del modulo non si collegano. La numerazione sulla spina dipende da
 
 ## Senza il modulo INA3221
 
-Chiudi **JP5** (POW-CH1), **JP6** (POW-CH2), **JP7** (POW-CH3). Usa cappucci da almeno 2 A.
+Chiudi **JP5** (POW-CH1), **JP6** (POW-CH2), **JP7** (POW-CH3): sono sotto J20 (JP6 sopra JP5, JP7 a destra di JP6). Usa cappucci da almeno 2 A.
 Con il modulo montato i tre restano **aperti**: un cappuccio dimenticato non rompe nulla, ma quel canale legge circa 0.
 Senza modulo e senza cappucci la scheda non riceve la batteria.
 
@@ -85,8 +86,10 @@ Senza modulo e senza cappucci la scheda non riceve la batteria.
 
 | Ponticello | Aperto (normale) | Chiuso |
 |------------|------------------|--------|
-| JP8 | protezione della cella sulla scheda attiva | scavalcata: solo con cella già protetta. La protezione da inversione resta |
-| JP9 | carica bloccata sotto 0 °C e sopra circa 60 °C | ⚠️ carica sempre permessa: la cella si può caricare sotto zero |
+| JP8 (angolo alto sinistro) | protezione della cella sulla scheda attiva | scavalcata: solo con cella già protetta. La protezione da inversione resta |
+| JP9 (a sinistra, a metà) | carica bloccata sotto 0 °C e sopra circa 60 °C | ⚠️ carica sempre permessa: la cella si può caricare sotto zero |
+
+Le piazzole **R50** (sopra la DevKit) e **R51** (a sinistra di U2) restano **vuote**: servono solo per il collaudo. Una 1 k lasciata lì scarica la batteria.
 
 ## Sonda NTC (J26)
 
@@ -100,7 +103,7 @@ Senza modulo e senza cappucci la scheda non riceve la batteria.
 
 - Connettore volante JST XH (XHP-2 con contatti SXH), filo AWG 22.
 - Fusibile 2 A in portafusibile in linea sul filo +.
-- Controllo: cavo collegato **solo alla cella**, fusibile inserito. Misura sul connettore volante, senza innestarlo. Il + deve andare al pin 1 di J10.
+- Controllo: cavo collegato **solo alla cella**, fusibile inserito. Misura sul connettore volante, senza innestarlo. Il + deve andare al pin 1 di J10, **a destra**.
 - Se è al contrario, sposta i contatti nel connettore.
 
 ## Antenna
@@ -116,7 +119,7 @@ Senza modulo e senza cappucci la scheda non riceve la batteria.
 3. Modulo INA3221: fili su J20, cavo RJ su J12. Oppure JP5, JP6, JP7.
 4. NTC su J26.
 5. Fili del pannello su J19 (pannello sempre coperto o staccato dall'altro capo).
-6. Controlli col tester: polarità del cavo batteria e del pannello, nessuna continuità fra il "-" di J10 e il GND.
+6. Controlli col tester: polarità del cavo batteria e del pannello, nessuna continuità fra il "-" di J10 (punto TP6, BAT_N) e il GND (TP4), con POW (TP5) a 0 V.
 7. Batteria: innesta J10 e metti il fusibile.
 8. **Pannello per ultimo.**
 
