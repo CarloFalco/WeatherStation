@@ -22,7 +22,7 @@ Archiviazione, scaffold, verifica strumenti, riferimenti e datasheet, budget ene
 | Fase 1: schema elettrico | pcb-engineer | `hardware/` | PASS su `e40a06c` (caricatore, protezioni, blocco gelo, RFM95W sul PCB) |
 | Fase 3: PCB | pcb-engineer | `hardware/` | PASS su `5d804d0` (rev 3.0): NON rigenerare i gerber senza nuova verifica. Ordine all'utente, dopo `docs/PRIMA-DI-ORDINARE.md` |
 | Fase 4a: CAD sensori (C, D, E, F, braccio) | cad-engineer | `cad/` | SOSPESA dall'utente (D-046); nessun rilievo aperto sui pezzi, manca il foro di estrazione nel provino (N7) |
-| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | PASS su `2816153`; poi corretti R1 (guasto ADC), R3 (shunt saturo) e calibrazione ADC per canale, `check.py` verde: da ricontrollare nella revisione finale |
+| Fase 2: firmware stazione e base | firmware-engineer | `firmware/`, `tools/`, `scripts/` | PASS su `d9cba5f`, pubblicata in `v4.0.0-alpha.5` |
 | Fase 4b: CAD base | cad-engineer | `cad/` | SOSPESA dall'utente (D-046). In `cad/` ci sono modifiche N1-N8 incomplete e NON committate: non cancellarle. Il check nuovo sul ristagno (N2) non rileva il difetto iniettato. Contenitore da rifare sulla nuova scheda. NON stampare la base |
 | Fase 5: manuale e collaudo | orchestratore | `docs/` | guide complete e verificate per la scheda rev 3.0; manca la parte sul contenitore nuovo |
 
