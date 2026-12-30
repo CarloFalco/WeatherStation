@@ -16,8 +16,8 @@ Stati: `aperto`, `progettato`, `verificato-software`, `validato-hardware` (solo 
 | SEN-04 | Pluviometro reed, sveglia da deep sleep |  | `lib/drivers/pulse_input.cpp`, `lib/logic/rain*`, J15 | test native e simulati; collaudo N-05, N-06 | verificato-software |
 | SEN-05 | Sonda capacitiva terreno |  | `lib/logic/soil`, J14 | test native; collaudo N-07 | verificato-software |
 | SEN-06 | INA3221 batteria/carico/carica + tensione pannello |  | `lib/logic/battery`, `lib/drivers/sensors.cpp`, J12, J20, partitore su GPIO4 | test con I2C e ADC simulati; collaudo N-08, P-01, P-02 | verificato-software |
-| PRD-01 | PCB KiCad da zero | T | `hardware/weatherstation.kicad_*` | schema rev 3.0 verificato; PCB rev 3.0 in corso | progettato |
-| PRD-02 | Saldatura a mano: THT e SMD con piedini accessibili | A | `hardware/fab/weatherstation_bom.csv` | contenitori controllati nello schema `e40a06c`; da ricontrollare sul PCB | progettato |
+| PRD-01 | PCB KiCad da zero | T | `hardware/weatherstation.kicad_*` | ERC, DRC, 111 reti ricostruite dai gerber, verifica indipendente | verificato-software |
+| PRD-02 | Saldatura a mano: THT e SMD con piedini accessibili | A | `hardware/fab/weatherstation_bom.csv` | contenitori e distanze fra piazzole controllati su schema e PCB | verificato-software |
 | PRD-06 | Caricatore solare integrato, pannello e batteria diretti sulla scheda | A,U | `hardware/weatherstation.kicad_sch` | ERC, netlist, simulazioni con modelli semplificati, verifica indipendente; collaudo S-03, S-04 | progettato |
 | PRD-03 | JLCPCB circuito nudo, ordine dell'utente | U | `hardware/fab/`, `docs/PRIMA-DI-ORDINARE.md` | collaudo M-04 | progettato |
 | PRD-04 | Parti in ASA/PETG | A,U | | | aperto |

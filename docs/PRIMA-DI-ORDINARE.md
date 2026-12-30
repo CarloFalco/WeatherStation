@@ -1,6 +1,7 @@
 # Prima di ordinare il PCB
 
-> **NON ORDINARE ORA**: la scheda rev 3.0 è disegnata ma **ancora in verifica**. I gerber di `v4.0.0-alpha.4` sono superati.
+> La scheda **rev 3.0** ha superato la verifica indipendente sui file. Puoi ordinarla **solo dopo aver completato questa lista**: nulla è stato provato su hardware.
+> I gerber di `v4.0.0-alpha.4` sono superati: non usarli.
 
 Controlli da fare con i pezzi in mano. Finché una casella è vuota, non ordinare.
 Se qualcosa non torna, annota cosa e di quanto, e fermati.
@@ -50,6 +51,7 @@ Servono: stampante, righello o calibro, tester, i pezzi elencati sotto. La lista
 - [ ] Le prese USB guardano il bordo destro; il cavo si inserisce. L'antenna della DevKit sporge verso l'interno della scheda.
 
 **Altri pezzi**
+- [ ] Viti M3 dei fori di fissaggio: testa sotto i 6 mm oppure rondella di **nylon**. Accanto al foro in basso a destra (H4) passa una pista.
 - [ ] SW1 (bordo destro), D12 e D13 (in alto a destra), F1 (sotto JP5-JP7).
 - [ ] Elettrolitici nei loro cerchi: C4 (in basso a sinistra), C18 (in alto a destra), C22 (sotto J20), C1, C7, C17.
 
@@ -69,7 +71,7 @@ Servono: stampante, righello o calibro, tester, i pezzi elencati sotto. La lista
 - [ ] **U3** CN3791 in SSOP-10; **U5** LM2903B in SOIC-8 (non LM393).
 - [ ] SOT-23 con la sigla giusta: AO3400A (Q1, Q7, Q8), AO3401A (Q4, Q5, Q10), MMBT3906 (Q6), MMBT3904 (Q9, Q11), BAV99 (D1-D5), BAT54 (D9, D10, D14), BZX84C10 (D8).
 - [ ] D6, D7: STPS2H100A (SMA). D11: SA5.0A.
-- [ ] **R1** 0,15 Ω 1206. **R33, C26, C30, C31, R10 non si montano.**
+- [ ] **R1** 0,15 Ω 1206. **R10, R33, C26, C30, C31, R50, R51 non si montano**; con l'antenna U.FL nemmeno R49 e J28.
 - [ ] **F1** (ripristinabile, 1 A): resistenza a freddo al massimo circa 0,3 Ω.
 - [ ] Piedinatura TO-92 del produttore comprato:
 
@@ -92,7 +94,7 @@ Servono: stampante, righello o calibro, tester, i pezzi elencati sotto. La lista
 - [ ] Pulsante SW1 6 x 6 mm; LED D12 (rosso) e D13 (verde) da 3 mm.
 
 ## 5. Ordine su JLCPCB
-L'ordine lo fai tu, **solo dopo che l'avviso in testa è stato tolto**. File: `hardware/fab/weatherstation_gerber_jlcpcb.zip` rigenerato, senza scompattarlo.
+L'ordine lo fai tu, **solo con tutte le caselle spuntate**. File: `hardware/fab/weatherstation_gerber_jlcpcb.zip` della rev 3.0, senza scompattarlo.
 
 | Voce | Valore |
 |------|--------|
@@ -107,7 +109,7 @@ L'ordine lo fai tu, **solo dopo che l'avviso in testa è stato tolto**. File: `h
 | PCB Assembly | **No** (scheda nuda) |
 
 - [ ] Anteprima: contorno rettangolare, 4 fori di fissaggio, J20 e J19 in alto, 6 prese RJ in basso, scritta "WeatherStation v3.0" leggibile.
-- [ ] Rileggi le capacità su https://jlcpcb.com/capabilities/pcb-capabilities (estratto in `docs/riferimenti/jlcpcb_capabilities.md`). La scheda usa piste da 0,4 mm in su e isolamento 0,25 mm.
+- [ ] Rileggi le capacità su https://jlcpcb.com/capabilities/pcb-capabilities (estratto in `docs/riferimenti/jlcpcb_capabilities.md`). La scheda usa piste da 0,3 mm in su, isolamento 0,25 mm e fori via da 0,3 mm in su.
 - [ ] Alcune sigle in serigrafia sono alte 0,8 mm, sotto il minimo di 1,0 mm di JLCPCB: possono venire poco leggibili. Non è un difetto elettrico.
 - [ ] Se JLCPCB propone una modifica ai file, non accettarla alla cieca.
 

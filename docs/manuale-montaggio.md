@@ -118,7 +118,7 @@ Saldali a scheda ancora vuota. Metodo: stagna una piazzola, appoggia il pezzo, f
 | 7 | Q4, Q5, Q10 (AO3401A) | in alto a destra, vicino a J19 | come sopra |
 | 8 | Q6 (MMBT3906); Q9, Q11 (MMBT3904) | a sinistra, protezione e blocco gelo | come sopra |
 | 9 | Resistenze e condensatori 0805 (tabella) | tre zone: sinistra, caricatore, sotto la DevKit (C25, R27, R28) | nessun verso. I ceramici non hanno scritte: non mescolarli |
-| 10 | R1 (0R15, 1206), C19 (10 µF 50 V), C23 (10 µF 25 V) | R1 e C23 accanto a L1; C19 sotto D7 | non scambiare C19 e C23. R33 non si monta |
+| 10 | R1 (0R15, 1206), C19 (10 µF 50 V), C23 (10 µF 25 V) | R1 e C23 accanto a L1; C19 a destra di D7 | non scambiare C19 e C23. R33 non si monta |
 | 11 | D6, D7 (STPS2H100A) | bordo alto, a destra di L1 | **fascia (K) a sinistra** |
 | 12 | U6 (radio RFM95W) | a sinistra, in basso | vedi 1.2 |
 | 13 | J27 (U.FL) | bordo sinistro | salda prima il segnale, poi le masse, senza insistere |
