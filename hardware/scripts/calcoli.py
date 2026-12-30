@@ -36,7 +36,7 @@ print(f"  IB(Q3)={ib*1e3:.2f} mA, carico stimato {load*1e3:.1f} mA (sonda 5 mA A
 print("== Corrente di riposo vista dalla batteria (uA: tipica, peggiore a 25 C)")
 q = [("ESP32-C6 deep sleep", 7, 7), ("SX1276 sleep", .2, 1), ("MCP1700 Iq", 1.6, 4),
      ("Q2+Q3 spenti", .05, .1), ("BAV99 D1 e D2 in inversa (30 nA a 25 V max tip.)", .01, .06), ("comando di Q1: R29 + R30", 2*3.7/2.2, 2*4.2/2.2),
-     ("Q1, Q7, Q8 gate", 0, .3), ("DW01A", 3, 6),
+     ("Q1, Q7, Q8 gate", 0, .3), ("DW01A", 3, 6), ("D10 e D14 BAT54 in inversa (2 uA max ciascuno a 25 V)", .2, 4),
      ("C1+C4+C17+C22 perdita (ASSUNTO 1,2; serie bassa perdita 0,002CV)", 1.2, 7.5), ("INA3221 IN+/IN- dei tre canali a VS spenta (ASSUNTO 0,5 per canale)", 1.5, 3),
      ("CN3791 pin BAT e CSP senza sole", 9, 15), ("D6 e D7 STPS2H100A in inversa a 4,2 V", .08, 2),
      ("protezione interna della cella, se presente (ASSUNTO)", 3, 6)]
@@ -84,7 +84,7 @@ print("== VPAN_ADC (GPIO4)")
 K = 1 + 100 / 12
 print(f"  rapporto {K:.3f}; 28 V -> {28/K:.2f} V, 8,6 V -> {8.6/K*1e3:.0f} mV, 5,5 V -> {5.5/K*1e3:.0f} mV; R interna {100*12/112:.1f} kohm con 100 nF")
 tr = (1 - 1 / K) * .02
-print(f"  tolleranza partitore (1%): +/-{tr:.1%}; ADC calibrato ATTEN3 +/-23 mV = +/-{23e-3*K:.2f} V; ATTEN0 (fino a 1000 mV = {K:.1f} V) +/-12 mV = +/-{12e-3*K:.2f} V")
+print(f"  tolleranza partitore (1%): +/-{tr:.1%}; ADC calibrato ATTEN3 +/-40 mV = +/-{40e-3*K:.2f} V; ATTEN0 (fino a 1000 mV = {K:.1f} V) +/-12 mV = +/-{12e-3*K:.2f} V")
 print(f"  a chip spento con 8,6 V: al piu' {8.6/100e3*1e6:.0f} uA nel pin; con 28 V {28/100e3*1e6:.0f} uA; assorbimento dalla batteria: zero (D6 blocca)")
 print("== Protezione cella DW01A con 2 AO3400A")
 for lab, v, rr in (("tipica", .150, 2 * .029), ("minima", .120, 2 * .048)):

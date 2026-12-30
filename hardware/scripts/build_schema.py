@@ -38,7 +38,7 @@ EXTRA = [
     ("(antenna)", "antenna 868 MHz 50 ohm con cavetto U.FL-SMA da pannello", "scelta aperta", "obbligatoria prima di accendere la radio; con R49 e J28 il cavetto e' SMA-SMA", "tipo di cavetto e di passaparete", 1),
     ("(J26)", "NTC 10k 2% B 3977 con connettore volante JST PH 2 poli", "Vishay NTCLE100E3103GB0; PHR-2 + 2 contatti SPH", "a contatto con la cella, fissata con nastro; senza NTC la carica resta bloccata", "curva dell'NTC acquistata", 1),
     ("(J10)", "connettore volante JST XH 2 poli", "XHP-2 + 2 contatti a crimpare serie SXH", "cavo batteria verso J10, AWG 22", "polarita' del cavo da misurare", 1),
-    ("(batteria)", "fusibile 3 A con portafusibile in linea", "5x20 mm o lamellare", "obbligatorio: sul filo + della batteria, vicino alla cella", "3 A e' anche il limite di J10: proposto 2 A", 1),
+    ("(batteria)", "fusibile 2 A con portafusibile in linea", "5x20 mm o lamellare", "obbligatorio: sul filo + della batteria, vicino alla cella", "", 1),
     ("(JP1 JP2 JP3)", "cappuccio per ponticello", "passo 2,54", "JP4-JP9 sono aperti nella configurazione di default; 3 in piu' per JP5-JP7 se manca l'INA3221", "", 6),
     ("(J20)", "fili volanti", "4 fili da 0,5 mm2 o piu'", "dai pin POW, CH1, CH2, CH3 del modulo CJMCU-3221", "", 1),
 ]

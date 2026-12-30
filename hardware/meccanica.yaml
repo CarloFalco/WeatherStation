@@ -2,7 +2,7 @@
 # Unita': mm. Origine: angolo in basso a sinistra della scheda vista dal lato componenti, sulla FACCIA SUPERIORE.
 # Assi: +X destra, +Y verso i morsetti (le prese RJ stanno sul bordo y = 0), +Z verso l'alto (componenti).
 # STEP: stessi X e Y; in Z lo zero e' la faccia INFERIORE (laminato da 0 a 1,51 mm, senza rame e solder): z_step = z + 1,6 circa.
-# Lo STEP NON contiene prese RJ, F1, DevKit e modulo LoRa (nessun modello 3D): usare gli ingombri qui sotto.
+# Lo STEP NON contiene prese RJ, F1, DevKit, RFM95W e SMA (nessun modello 3D): usare gli ingombri qui sotto.
 # ingombro: [x_min, y_min, x_max, y_max]. z: [min, max]. da_confermare: true = misurare sul pezzo reale.
 scheda: {larghezza_x: 100, altezza_y: 121, spessore: 1.6, z: [-1.6, 0], angoli: vivi}
 lato_saldature: {sporgenza_reofori: 2.5, distanza_libera_consigliata: 5, da_confermare: true}   # distanziali >= 5 mm
@@ -24,36 +24,51 @@ devkit:   # ESP32-C6-DevKitC-1 su strip femmina; quote XY dal disegno Espressif 
   usb:   # USB-C verso +X, circa 0,4 mm oltre il bordo destro (misurato sul disegno)
     - {nome: UART, asse_y: 71.06, asse_z: 14.2, larghezza_y: 9.0, altezza_z: 3.3, faccia_x: 100.4, da_confermare: true}
     - {nome: USB nativa, asse_y: 85.48, asse_z: 14.2, larghezza_y: 9.0, altezza_z: 3.3, faccia_x: 100.4, da_confermare: true}
-radio_lora:   # modulo su J17; antenna SMA e orientazione dipendono dal modulo reale
-  zona_senza_rame: [8.5, 69, 38.5, 99]
-  modulo: {dimensioni: [30, 25, 8], z_max: 20, da_confermare: true}
-  pin_connettore: [16.22, 61.6, 34, 67]
-morsetti:   # a vite, passo 5,08; sul bordo alto; quote Phoenix MKDS 1,5/2-5,08 (13,8 mm dal modello 3D)
-  - {nome: J19, funzione: 1 pannello, ingombro: [8.35, 110.85, 18.61, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_vite_1: 10.94, x_vite_2: 16.02, da_confermare: true}
-  - {nome: J20, funzione: 2 INA3221 CH3, ingombro: [20.35, 110.85, 30.61, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_vite_1: 22.94, x_vite_2: 28.02, da_confermare: true}
-  - {nome: J21, funzione: 3 caricatore ingresso, ingombro: [32.35, 110.85, 42.61, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_vite_1: 34.94, x_vite_2: 40.02, da_confermare: true}
-  - {nome: J22, funzione: 4 caricatore uscita batteria, ingombro: [44.35, 110.85, 54.61, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_vite_1: 46.94, x_vite_2: 52.02, da_confermare: true}
-  - {nome: J23, funzione: 5 INA3221 CH2, ingombro: [56.35, 110.85, 66.61, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_vite_1: 58.94, x_vite_2: 64.02, da_confermare: true}
-  - {nome: J24, funzione: 6 batteria, ingombro: [68.35, 110.85, 78.61, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_vite_1: 70.94, x_vite_2: 76.02, da_confermare: true}
-  - {nome: J25, funzione: 7 INA3221 CH1, ingombro: [80.35, 110.85, 90.61, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_vite_1: 82.94, x_vite_2: 88.02, da_confermare: true}
+radio_lora:   # RFM95W saldato sulla scheda; nessuna zona senza rame; antenna esterna con cavetto
+  modulo: {nome: U6, ingombro: [17.55, 32.95, 33.65, 49.05], z: [0, 1.8]}   # disegno HopeRF fig. 57
+  presa_ufl: {nome: J27, x: 4.5, y: 53.6, z: [0, 1.3], z_con_cavo: 5, da_confermare: true}   # default, con R48
+  presa_sma: {nome: J28, x: 4.5, asse_y: 40.7, asse_z: 6.35, verso: -X, sporgenza_oltre_bordo_x: 6.78, diametro_filetto: 6.35, z: [0, 9.5], montata: false, da_confermare: true}   # con R49; Amphenol 901-143
+morsetti:   # a vite, passo 5,08; sul bordo alto; quote Phoenix MKDS 1,5/n-5,08 (13,8 mm dal modello 3D)
+  - {nome: J20, funzione: 'INA3221: POW, CH1, CH2, CH3', ingombro: [28.67, 110.85, 49.09, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_viti: [31.26, 36.34, 41.42, 46.5], da_confermare: true}
+  - {nome: J19, funzione: 'pannello: +, -', ingombro: [81.73, 110.85, 91.99, 120.75], z: [0, 13.8], lato_ingresso_cavi: +Y, asse_viti: Z, x_viti: [84.32, 89.4], da_confermare: true}
   # spazio libero consigliato oltre il bordo alto: 20-25 mm per piegare i cavi; cacciavite da +Z
-connettore_batteria:
-  {nome: J10, tipo: JST XH 2 poli verticale, ingombro: [2.6, 41.5, 8.45, 49], z: [0, 7], z_con_cavo: 20, da_confermare: true}
+connettore_batteria:   # sul bordo alto, a sinistra
+  {nome: J10, tipo: JST XH 2 poli verticale, ingombro: [9.5, 113.6, 17, 119.45], z: [0, 7], z_con_cavo: 20, da_confermare: true}
+connettore_ntc:   # il cavo deve arrivare alla cella
+  {nome: J26, tipo: JST PH 2 poli verticale, ingombro: [19.59, 113.65, 26, 118.66], z: [0, 6], z_con_cavo: 15, da_confermare: true}
 comandi:   # da raggiungere a scheda montata
   - {nome: SW1, funzione: pulsante reset configurazione (premere 3 s), ingombro: [89.2, 57.4, 95.3, 63.5], z: [0, 5], da_confermare: true}
-  - {nome: JP1, funzione: alimentazione PCB/USB, ingombro: [36.68, 37.14, 39.32, 42.32], z: [0, 11.5], da_confermare: true}
+  - {nome: JP1, funzione: alimentazione PCB/USB, ingombro: [39.88, 59.24, 42.52, 64.42], z: [0, 11.5], da_confermare: true}
   - {nome: JP2, funzione: GND pluviometro, ingombro: [58.18, 19, 60.82, 26.72], z: [0, 11.5], da_confermare: true}
   - {nome: JP3, funzione: GND anemometro, ingombro: [77.18, 19, 79.82, 26.72], z: [0, 11.5], da_confermare: true}
   - {nome: JP4, funzione: pull-up anemometro, ingombro: [87.28, 48.18, 95, 50.82], z: [0, 11.5], da_confermare: true}
-  - {nome: JP5, funzione: senza INA3221 CH1, ingombro: [82.89, 102.08, 88.07, 104.72], z: [0, 11.5], da_confermare: true}
-  - {nome: JP6, funzione: senza INA3221 CH2, ingombro: [58.89, 102.08, 64.07, 104.72], z: [0, 11.5], da_confermare: true}
-  - {nome: JP7, funzione: senza INA3221 CH3, ingombro: [22.89, 102.08, 28.07, 104.72], z: [0, 11.5], da_confermare: true}
+  - {nome: JP5, funzione: senza INA3221 CH1, ingombro: [30.18, 101.98, 35.36, 104.62], z: [0, 11.5], da_confermare: true}
+  - {nome: JP6, funzione: senza INA3221 CH2, ingombro: [30.18, 105.68, 35.36, 108.32], z: [0, 11.5], da_confermare: true}
+  - {nome: JP7, funzione: senza INA3221 CH3, ingombro: [38.28, 105.68, 43.46, 108.32], z: [0, 11.5], da_confermare: true}
+  - {nome: JP8, funzione: senza protezione cella, ingombro: [4.68, 104.14, 7.32, 109.32], z: [0, 11.5], da_confermare: true}
+  - {nome: JP9, funzione: senza blocco gelo, ingombro: [15.68, 81.54, 18.32, 86.72], z: [0, 11.5], da_confermare: true}
   - {nome: J18, funzione: espansione, ingombro: [74.68, 61.18, 84.94, 63.82], z: [0, 11.5], da_confermare: true}
+spie:   # LED 3 mm, si vedono da +Z
+  - {nome: D12, funzione: 'rosso, in carica', x: 88.47, y: 96.00, z: [0, 7], da_confermare: true}
+  - {nome: D13, funzione: 'verde, carica finita', x: 93.47, y: 96.00, z: [0, 7], da_confermare: true}
+punti_di_misura:   # foro 1,0 mm, dal lato componenti
+  - {nome: TP1, rete: VBAT, x: 39.2, y: 85}
+  - {nome: TP2, rete: 3V3, x: 45.2, y: 62.5}
+  - {nome: TP3, rete: 3V3_SW, x: 97.2, y: 36}
+  - {nome: TP4, rete: GND, x: 22, y: 73.5}
+  - {nome: TP5, rete: POW, x: 26.5, y: 109.8}
+  - {nome: TP6, rete: BAT_N, x: 6.2, y: 111.4}
+  - {nome: TP7, rete: P_N, x: 7.9, y: 98.1}
+  - {nome: TP8, rete: VPV, x: 84.15, y: 100}
 componenti_alti:   # oltre 7 mm
-  - {nome: Q1, tipo: TO-220 verticale, ingombro: [9.99, 34.2, 20.09, 38.7], z: [0, 21], da_confermare: true}
-  - {nome: C4, tipo: elettrolitico 220 uF, ingombro: [0.95, 58.2, 9.05, 66.3], z: [0, 13], da_confermare: true}
-  - {nome: C1, tipo: elettrolitico 10 uF, ingombro: [22.45, 46.45, 27.55, 51.55], z: [0, 12], da_confermare: true}
+  - {nome: C4, tipo: elettrolitico 220 uF, ingombro: [8.2, 25.45, 16.3, 33.55], z: [0, 13], da_confermare: true}
+  - {nome: C18, tipo: elettrolitico 100 uF, ingombro: [74, 98.75, 82.1, 106.85], z: [0, 13], da_confermare: true}
+  - {nome: C22, tipo: elettrolitico 47 uF, ingombro: [38.05, 98.5, 44.45, 104.9], z: [0, 12], da_confermare: true}
+  - {nome: C1, tipo: elettrolitico 10 uF, ingombro: [33.95, 76.95, 39.05, 82.05], z: [0, 12], da_confermare: true}
   - {nome: C7, tipo: elettrolitico 10 uF, ingombro: [76.65, 47.95, 81.75, 53.05], z: [0, 12], da_confermare: true}
-  - {nome: C17, tipo: elettrolitico 10 uF, ingombro: [48.25, 59.25, 53.35, 64.35], z: [0, 12], da_confermare: true}
-  - {nome: F1, tipo: PTC, ingombro: [10.15, 47.35, 19.95, 50.45], z: [0, 15], da_confermare: true}
-altezza_massima_componenti: {z: 21, da_confermare: true}
+  - {nome: C17, tipo: elettrolitico 10 uF, ingombro: [48.45, 59.45, 53.55, 64.55], z: [0, 12], da_confermare: true}
+  - {nome: F1, tipo: PTC, ingombro: [34.19, 86.55, 37.29, 96.35], z: [0, 15], da_confermare: true}
+  - {nome: L1, tipo: induttanza 12 x 12, ingombro: [51.25, 105.85, 63.75, 118.35], z: [0, 8], da_confermare: true}
+calore:   # non coprire: circa 0,5 W in D6 a piena carica
+  - {nome: D6, ingombro: [67.15, 111.45, 71.85, 114.55]}
+altezza_massima_componenti: {z: 15.8, da_confermare: true}   # DevKit su strip; prese RJ 14,5, F1 15, morsetti 13,8

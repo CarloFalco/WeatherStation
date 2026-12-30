@@ -165,6 +165,7 @@ def solve(deck, titolo, tstop):
 
 
 STAT = [0, 0]
+MARG = [0.0]                     # frazione massima dell'energia ammessa
 MAX = [0.0, 0.0, 0.0]            # batteria invertita: picco in A, durata in us, energia in mJ
 
 
@@ -197,7 +198,16 @@ def run(titolo, vcell, sole=1, pow0=None, g0=0.0, gia=True, rimbalzo=False, tsto
             dur += t[k] - t[k - 1]
     pn = vec("png")
     en = sum(abs(pn[k] * i[k]) * (t[k] - t[k - 1]) for k in range(max(k0, 1), len(t)) if abs(i[k]) > 2)      # energia in Q1 durante l'impulso
-    d = dict(en=en * 1e3, g=g[-1], i=i[-1], pk=pk, dur=dur * 1e6, vbmin=min(vb[k0:]), chmin=min(ch[k0:]), ch=ch[-1], u4=vcc[-1] - bn[-1], u4min=min(a - b for a, b in zip(vcc, bn)), vb=vb[-1])
+    imp, a, e = [], None, 0.0                       # singoli impulsi sopra 2 A: (durata, energia in mJ)
+    for k in range(max(k0, 1), len(t)):
+        if abs(i[k]) > 2:
+            a = t[k - 1] if a is None else a
+            e += abs(pn[k] * i[k]) * (t[k] - t[k - 1]) * 1e3
+        elif a is not None:
+            imp.append((t[k] - a, e)); a, e = None, 0.0
+    if imp:
+        MARG[0] = max(MARG[0], max(e / e_max(q) for q, e in imp), en * 1e3 / e_max(max(dur, 1e-9))) if vcell < 0 else MARG[0]
+    d = dict(imp=imp, en=en * 1e3, g=g[-1], i=i[-1], pk=pk, dur=dur * 1e6, vbmin=min(vb[k0:]), chmin=min(ch[k0:]), ch=ch[-1], u4=vcc[-1] - bn[-1], u4min=min(a - b for a, b in zip(vcc, bn)), vb=vb[-1])
     STAT[0] += 1
     if mostra:
         print(f"  {titolo:58s} gate Q1 {d['g']:5.2f} V, cella {d['i']*1e3:8.1f} mA (picco {pk:6.1f} A, >2 A per {d['dur']:4.1f} us, {d['en']:.2f} mJ in Q1), CHG {d['ch']:.2f} V, LDO min {d['vbmin']:5.2f} V, U4 {d['u4']:5.2f} V")
@@ -210,9 +220,25 @@ def carica_ok(d, vcell, manca=()):
     return d["g"] > min(vcell, 4.0) - 0.4 and (d["i"] < -0.25 if vcell <= 3.8 else abs(d["i"]) < 0.8)
 
 
+# AO3400A, fig. 10: potenza ammessa per un impulso singolo a 25 C (punti letti dal grafico), durata in s -> W
+FIG10 = ((1.2e-5, 450), (2e-5, 330), (5e-5, 145), (1e-4, 100), (2e-4, 70), (1e-3, 28), (1e-2, 13))
+
+
+def e_max(t, tamb=60):
+    """Energia ammessa in mJ per un impulso di durata t, con ambiente a tamb (giunzione max 150 C). Sotto 12 us la curva manca: energia proporzionale a radice di t."""
+    from math import exp, log, sqrt
+    k = (150 - tamb) / 125
+    if t <= FIG10[0][0]:
+        return FIG10[0][1] * FIG10[0][0] * sqrt(t / FIG10[0][0]) * k * 1e3
+    for (a, pa), (b, pb) in zip(FIG10, FIG10[1:]):
+        if t <= b:
+            return exp(log(pa) + log(pb / pa) * log(t / a) / log(b / a)) * t * k * 1e3
+    return 0
+
+
 def blocco_ok(d):
     MAX[:] = max(MAX[0], abs(d["pk"])), max(MAX[1], d["dur"]), max(MAX[2], d["en"])
-    return d["g"] < 0.4 and abs(d["i"]) < 4e-3 and d["u4"] > -0.3 and d["u4min"] > -0.3 and d["vbmin"] > -0.3 and d["chmin"] > -0.3 and abs(d["pk"]) < 30 and d["en"] < 4     # AO3400A: IDM 30 A; fig. 10, impulso singolo 10 us: circa 400 W = 4 mJ
+    return d["g"] < 0.4 and abs(d["i"]) < 4e-3 and d["u4"] > -0.3 and d["u4min"] > -0.3 and d["vbmin"] > -0.3 and d["chmin"] > -0.3 and abs(d["pk"]) < 30 and all(e < e_max(t) for t, e in d["imp"]) and d["en"] <= e_max(d["dur"] * 1e-6)     # AO3400A: IDM 30 A; ogni impulso, e la somma, sotto la fig. 10
 
 
 if __name__ == "__main__":
@@ -248,7 +274,7 @@ if __name__ == "__main__":
         chk(carica_ok(d, 3.3, (w,)), f"manca {w}: cella {d['i']:.3f} A")
         d = run(f"-4.2 V INVERTITA a caldo, manca {w}", -4.2, g0=4.2, gia=False, manca=(w,), step=0.1e-6, tstop=2.5e-3, mostra=True)
         chk(blocco_ok(d), f"invertita, manca {w}")
-    print(f"  massimi su tutti i casi invertiti: picco {MAX[0]:.0f} A, sopra 2 A per {MAX[1]:.0f} us in tutto, {MAX[2]:.1f} mJ in Q1")
+    print(f"  massimi su tutti i casi invertiti: picco {MAX[0]:.0f} A, sopra 2 A per {MAX[1]:.0f} us in tutto, {MAX[2]:.1f} mJ in Q1; al piu' il {MARG[0]:.0%} dell'energia ammessa a 60 C")
     print("== Blocco gelo")
     from calcoli_ntc import rntc
 

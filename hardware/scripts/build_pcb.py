@@ -52,7 +52,7 @@ def kpy(*args):
 
 def drc():
     rep = TMP / "drc.json"
-    run(CLI, "pcb", "drc", "--schematic-parity", "--severity-all", "--format", "json", "-o", rep, PCB, quiet=True)
+    run(CLI, "pcb", "drc", "--schematic-parity", "--severity-all", "--format", "json", "-o", rep, PCB, quiet=True, timeout=60, tries=15)
     return json.loads(rep.read_text(encoding="utf8"))
 
 
@@ -76,14 +76,17 @@ if "--esporta" not in sys.argv:
     # pad GND con un solo raggio termico: si ruotano i raggi di 30 gradi e si ricontrolla, la regola non cambia
     pts = lambda d: sorted({f"{i['pos']['x']:.3f},{i['pos']['y']:.3f}" for v in d["violations"] if v["type"] == "starved_thermal"
                             for i in v["items"] if "Zone" not in i["description"]})
-    for _ in range(3):
+    for _ in range(4):
         if not (p := pts(drc())):
             break
         kpy("raggi", *p)
 elif not PCB.exists():
     sys.exit("--esporta: manca il .kicad_pcb")
 
-run(CLI, "pcb", "drc", "--schematic-parity", "--severity-all", "--exit-code-violations", "-o", FAB / "drc.rpt", PCB)
+run(CLI, "pcb", "drc", "--schematic-parity", "--severity-all", "--exit-code-violations", "-o", FAB / "drc.rpt", PCB, timeout=60, tries=15)
+
+run(KPY, S / "verifica_pcb.py")
+run(KPY, S / "verifica_pcb.py", "--negativi", timeout=900)
 
 G = TMP / "gerber"
 G.mkdir()
@@ -94,7 +97,7 @@ with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
     for f in sorted(G.iterdir()):
         if f.suffix != ".gbrjob":
             z.write(f, f.name)
-run(sys.executable, S / "verifica_gerber.py")
+run(sys.executable, S / "verifica_gerber.py", "--negativi", timeout=600)
 pdf = ("pcb", "export", "pdf", "--mode-single", "--scale", "1", "--exclude-value")
 run(CLI, *pdf, "-l", "F.Mask,F.SilkS,F.Fab,Edge.Cuts,Dwgs.User", "-o", FAB / f"{PROJ}_pcb_1a1_montaggio.pdf", PCB, quiet=True)
 run(CLI, *pdf, "-l", "F.Cu,F.SilkS,Edge.Cuts,Dwgs.User", "-o", FAB / f"{PROJ}_pcb_1a1_fronte.pdf", PCB, quiet=True)

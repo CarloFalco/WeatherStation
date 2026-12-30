@@ -1,8 +1,7 @@
 # hardware/
 
 Schema e PCB della stazione, KiCad 10. Requisiti: `docs/spec/01-elettronica.md`, `docs/spec/04-pcb.md`.
-**Attenzione: schema con alimentazione integrata (D-044, D-045), blocco gelo (D-048) e modulo radio saldato (D-049) già aggiornato; `.kicad_pcb`, gerber, STEP, PDF 1:1 e `meccanica.yaml` sono ancora
-quelli della versione precedente (100 x 121, caricatore esterno) e NON corrispondono. `build_pcb.py` funzionerà dopo il nuovo piazzamento.**
+Scheda revisione 3.0: alimentazione integrata (D-044, D-045), blocco gelo (D-048), modulo radio saldato (D-049).
 
 Stato: **progettato**. ERC, DRC, netlist e gerber verificati via software; nulla è stato provato su hardware.
 
@@ -14,6 +13,7 @@ Stato: **progettato**. ERC, DRC, netlist e gerber verificati via software; nulla
 | `lib/` | simboli e footprint locali: DevKitC-1, RFM95W con piazzole lunghe, presa RJ, alimentazioni 3V3 / 3V3_SW / VBAT |
 | `scripts/` | `build_schema.py` e `build_pcb.py` lanciano tutto il resto; `calcoli.py` riproduce i numeri sotto |
 | `sbroglio/` | DSN e SES di Freerouting, versionati: `build_pcb.py` ricostruisce da qui le stesse piste |
+| `weatherstation.kicad_dru` | regola aggiuntiva del DRC: piano GND a 2 mm dal negativo della cella (generata) |
 | `meccanica.yaml` | sagoma, fori, ingombri per il CAD |
 | `datasheet/` | datasheet dei componenti aggiunti |
 | `fab/` | PDF schema, BOM, zip gerber + drill, PDF PCB 1:1, STEP, render, rapporti ERC e DRC |
@@ -26,6 +26,9 @@ Dalla radice del repository. Se KiCad non è nel percorso utente predefinito, im
 .venv\Scripts\python.exe hardware\scripts\build_pcb.py --esporta     # non tocca la scheda: solo DRC, export, meccanica.yaml
 .venv\Scripts\python.exe hardware\scripts\build_pcb.py --sbroglia    # come il primo, ma rilancia Freerouting (tracciato nuovo da riverificare)
 ```
+`build_pcb.py` controlla anche: `verifica_pcb.py` (vincoli di disposizione: larghezze, distanze, Kelvin, isolamento della cella, massa sotto l'antenna) e
+`verifica_gerber.py` (contorno, fori e reti ricostruite dal rame dei gerber). Tutti e due provano anche difetti inseriti apposta, che devono essere trovati.
+
 Senza `--esporta` il `.kicad_pcb` viene cancellato e ricostruito: le modifiche fatte a mano si perdono.
 Se piazzamento o netlist cambiano, lo script chiede `--sbroglia`.
 Su questo PC `kicad-cli` a volte si blocca a CPU ferma, a prescindere dai file: gli script lo terminano e riprovano.
@@ -76,24 +79,40 @@ Dal pin ANT parte una linea a 50 ohm: rete a pi greco (R47 0 ohm in serie, C30 e
 R49 (verso J28 SMA, non montata). Si monta una sola delle due, così al connettore non usato non resta un moncone di pista.
 **Mai trasmettere senza antenna collegata: si può rovinare lo stadio di uscita del modulo.** Per la stessa ragione avvitare l'antenna prima di dare tensione.
 
-Regole per il prossimo PCB: linea coplanare con massa, larga 1,42 mm con 0,25 mm di spazio (FR4 1,6 mm, 2 strati: 50 ohm calcolati, 46-55 con le tolleranze);
-via di massa lungo la linea ogni 5 mm circa; R48 e R49 con una piazzola in comune sul bivio; massa continua sotto linea e modulo; nessuna pista di segnale
-sotto il modulo sullo strato superiore; modulo e connettori sul bordo, lontani da L1, Q4 e D7. Il datasheet del modulo non chiede zone senza rame:
-la vecchia zona 30 x 30 non serve più, perché l'antenna è esterna.
+Sul PCB: linea coplanare con massa, larga 1,42 mm con 0,25 mm di spazio (FR4 1,6 mm, 2 strati: 50 ohm calcolati, 46-55 con le tolleranze);
+via di massa a meno di 5 mm da ogni punto della linea; R48 e R49 hanno la piazzola 1 in comune sul bivio; massa continua sul retro sotto linea e modulo,
+nessuna pista sotto il modulo sullo strato superiore. Il datasheet del modulo non chiede zone senza rame: la vecchia zona 30 x 30 non serve, l'antenna è esterna.
 
 ## Scheda
-- (scheda precedente) 100 x 121 x 1,6 mm, 2 strati, piano GND sui due lati. Piste segnale 0,4 mm, alimentazione 1,0 mm, potenza 2,0 mm, isolamento 0,25 mm
-  (0,30 sulla potenza), via 0,8/0,4. I 21 mm oltre i 100 sono la fascia dei morsetti sul bordo alto (D-036): nei 100 x 100 non c'era un bordo libero di 84 mm.
-  Regole nel `.kicad_pro`, tutte più larghe dei minimi JLCPCB (`docs/riferimenti/jlcpcb_capabilities.md`).
+- 100 x 121 x 1,6 mm, 2 strati, componenti tutti sul lato superiore, piano GND sui due lati. Segnali 0,4 mm, alimentazione 1,0 mm, isolamento 0,25 mm
+  (0,30 sulla potenza). Percorsi di potenza posati a mano da `gen_pcb.py` (elenco `PISTE`): 2,0 mm, 3,0 mm su BUCK_SW, 1,8 mm su BUCK_D,
+  1,4 mm verso Q4, C19 e JP7. Freerouting fa solo il resto. Regole nel `.kicad_pro`, tutte più larghe dei minimi JLCPCB (`docs/riferimenti/jlcpcb_capabilities.md`).
+- Zone: caricatore in alto a destra, morsetto INA3221 in alto al centro, batteria e NTC in alto a sinistra con sotto protezione e blocco gelo,
+  radio sul bordo sinistro, DevKit a destra, sensori in basso. Radio e caricatore distano oltre 25 mm.
+- Buck: C19, Q4, D6, D7 in anello di circa 14 x 5 mm; masse di C18, C19, C22, C23, D7 sullo stesso rame largo. CSP e BAT di U3 partono dai bordi interni di R1.
+- GND a 2 mm da BAT_N, BAT_M e P_N (piano, regola del DRC). Unica eccezione Q1, che unisce P_N e GND: 1,2 mm tra le sue piazzole, 1,5 mm dalla sua pista GND.
+- Valori in serigrafia solo sotto i componenti a fori passanti e L1; per gli SMD c'è il riferimento e il valore sta nella BOM. Dove lo spazio è poco i riferimenti sono alti 0,8 mm.
 - Prese RJ sul bordo inferiore, a filo. DevKit coricata: USB a filo del bordo destro, antenna verso l'interno. L'antenna della DevKit non è usata
   (SYS-05); la zona sotto è comunque senza rame.
-- Cablaggio di pannello, caricatore, batteria e INA3221: `docs/cablaggio-alimentazione.md` (da aggiornare a D-044). Sotto i morsetti non c'è piano GND.
+- Cablaggio: `docs/cablaggio-alimentazione.md`.
 - Dopo la saldatura **rifilare i reofori** dei componenti a fori passanti.
 - Controlli prima dell'ordine: `docs/PRIMA-DI-ORDINARE.md`.
 - BAT_N (negativo di J10) è una rete separata: raggiunge il GND solo attraverso Q7, Q8 e Q1.
 - STEP: X e Y come in `meccanica.yaml` (centri dei fori controllati), ma lo zero di Z è la faccia inferiore: z_step = z + 1,6 circa.
-- Lo STEP non contiene prese RJ, F1 e DevKit (nessun modello 3D): gli ingombri sono in `meccanica.yaml`.
+- Lo STEP non contiene prese RJ, F1, DevKit, RFM95W e SMA (nessun modello 3D): gli ingombri sono in `meccanica.yaml`.
 - Stampa `fab/weatherstation_pcb_1a1_montaggio.pdf` al 100%: la linea in alto deve misurare 100,0 mm. Poi appoggiare i pezzi.
+
+**Posizioni** (mm dall'angolo in basso a sinistra, lato componenti; anche in `meccanica.yaml`)
+
+| Zona | Parti (x, y) |
+|---|---|
+| Bordo alto | J10 batteria (+ 14,5; - 12,0; y 116); J26 NTC (22-24; 116,5); J20 POW 31,3, CH1 36,3, CH2 41,4, CH3 46,5 (y 116,1); J19 + 84,3, - 89,4 (y 116,1) |
+| Antenna, bordo sinistro | J27 U.FL (4,5; 53,6); J28 SMA (4,5; 40,7), sporge 6,8 mm |
+| Bordo basso | J11-J16 (assi 11,25-88,75, ogni 15,5) |
+| Ponticelli (pin 1) | JP1 (41,2; 63,1); JP2 (59,5; 25,4); JP3 (78,5; 25,4); JP4 (88,6; 49,5); JP5 (31,5; 103,3); JP6 (31,5; 107); JP7 (39,6; 107); JP8 (6; 108); JP9 (17; 85,4) |
+| Misura | TP1 VBAT (39,2; 85); TP2 3V3 (45,2; 62,5); TP3 3V3_SW (97,2; 36); TP4 GND (22; 73,5); TP5 POW (26,5; 109,8); TP6 BAT_N (6,2; 111,4); TP7 P_N (7,9; 98,1); TP8 VPV (84,2; 100) |
+| Carico di prova 1 kohm | R50 POW-GND (39,2-49,4; 93,4); R51 VBAT-GND (27,5; 67,6-77,8): solo per il collaudo, poi si tolgono |
+| Altro | SW1 (92,2; 60,4); D12 "CARICA" (88,3; 96); D13 "PIENA" (93,3; 96); J18 (76-83,6; 62,5) |
 
 ## Scelte di progetto
 - **J5 e pin 3V3** (D-008 ricontrollata): in entrambi gli schemi, v1.2 e v1.4, J1-1 è sulla rete `ESP_3V3`, lato modulo di J5. Nessun pad VMOD.
@@ -198,14 +217,14 @@ L1 segue la regola del datasheet L > 5 x (VCC - VBAT) uH con VBAT = 3 V. **La te
 **Blocco gelo**: blocca a 1,6 C (0,3-2,9 con tutte le tolleranze), riprende a 3,7 C (2,5-5,0); sopra i 60 C (58-63) blocca di nuovo. Vale da 4,5 a 28 V.
 È la temperatura della NTC: va tenuta a contatto con la cella. Assorbe circa 1,4 mA dal pannello.
 
-**J10**: 0,88 A di carica contro 3 A del connettore JST XH: bene, con filo AWG 22. Il fusibile da 3 A coincide però col limite del connettore e un fusibile
-lascia passare a lungo un po' più del suo valore: **proposto 2 A** (la scheda assorbe al più 0,2 A e si carica a 0,9 A). Il connettore è dichiarato da -25 C.
+**J10**: 0,88 A di carica contro 3 A del connettore JST XH: bene, con filo AWG 22. Fusibile in linea da **2 A** (D-050), sotto il limite del connettore.
+Il connettore è dichiarato da -25 C.
 
-**VPAN_ADC**: tensione su VPS = tensione sul pin x 9,333 (+/-1,8% per le resistenze). Con ATTEN0 si leggono fino a 9,3 V con +/-0,11 V in più, con ATTEN3 fino a 28 V con +/-0,21 V.
+**VPAN_ADC**: tensione su VPS = tensione sul pin x 9,333 (+/-1,8% per le resistenze). Con ATTEN0 si leggono fino a 9,3 V con +/-0,11 V in più, con ATTEN3 fino a 28 V con +/-0,37 V (datasheet ESP32-C6, tab. 5-6: 12 e 40 mV).
 Col blocco gelo attivo Q5 conduce solo dal suo diodo interno: si legge circa 0,6 V in meno del pannello.
 
-**Riposo a 25 C**: 30 uA tipici, 56 uA nel caso peggiore, limite 80. Caricatore 9-15, protezione DW01A 3-6, comando di Q1 3,4-3,8, D6 e D7 0,1-2,
-tre canali INA3221 1,5-3. Blocco gelo: zero.
+**Riposo a 25 C**: 30 uA tipici, 60 uA nel caso peggiore, limite 80. Caricatore 9-15, protezione DW01A 3-6, comando di Q1 3,4-3,8, D6 e D7 0,1-2,
+tre canali INA3221 1,5-3, perdite inverse di D10 e D14 0,2-4. Blocco gelo: zero.
 Perdita dei condensatori, ingressi INA3221 a VS spenta e protezione della cella sono ASSUNTI.
 Reed fermo chiuso: RAIN aggiunge 69 uA e nel caso peggiore si supera il limite. ANEMO non aggiunge nulla nella configurazione di default
 (pull-up interno spento in deep sleep); costa 33 uA solo con R10 montata e JP4 su 3V3 fisso.
@@ -219,7 +238,7 @@ Analisi sullo schema; le righe segnate (S) anche con `simula_batteria.py`. Nient
 | sì | giusta, anche scarica (2,3-4,2 V), già collegata o inserita al sole | carica (S) |
 | no | invertita | Q1 aperto, circa 2 mA dalla cella. La scheda resta spenta (S) |
 | sì | invertita | Q1 aperto: 8,4 V su Q1 (max 30), circa 2 mA dalla cella. La stazione va solo col sole (S) |
-| sì | inserita al contrario a caldo, anche con rimbalzi | impulso di circa 20 A, in tutto meno di 120 us e 1,5 mJ in Q1 (limiti AO3400A: 30 A impulsivi, circa 4 mJ in 10 us); la scheda può riavviarsi; poi come sopra (S) |
+| sì | inserita al contrario a caldo, anche con rimbalzi | impulso di circa 20 A, in tutto meno di 120 us e 1,5 mJ in Q1 (limiti AO3400A: 30 A impulsivi; energia sotto la curva di impulso singolo del datasheet, ridotta per 60 C); la scheda può riavviarsi; poi come sopra (S) |
 | sì | invertita, poi raddrizzata al sole | la carica riparte da sola (S) |
 | sì | assente | POW oscilla fra circa 4,0 e 4,2 V (massimo 4,6), stazione alimentata dal sole |
 | invertito | qualsiasi | Q5 aperto, nessuna carica |

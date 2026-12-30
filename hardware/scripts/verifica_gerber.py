@@ -56,13 +56,22 @@ def drill(s):
 import math
 ax, ay = map(float, get(get(pcb, "setup"), "aux_axis_origin")[1:3])
 exp = {"PTH": Counter(), "NPTH": Counter()}
+pads = []
+ref = lambda f: next(p[2] for p in getall(f, "property") if p[1] == "Reference")
 for f in getall(pcb, "footprint"):
     at = [float(v) for v in get(f, "at")[1:]]
     a = math.radians(at[2] if len(at) > 2 else 0)
     for p in getall(f, "pad"):
+        if p[2] == "smd" and "F.Cu" not in get(p, "layers"):
+            errors.append(f"{ref(f)}.{p[1]}: piazzola SMD non sullo strato superiore")
         x, y = map(float, get(p, "at")[1:3])
         X, Y = at[0] + x * math.cos(a) + y * math.sin(a), at[1] - x * math.sin(a) + y * math.cos(a)
-        exp["NPTH" if p[2] == "np_thru_hole" else "PTH"][(round(X - ax, 2), round(ay - Y, 2), float(get(p, "drill")[1]))] += 1
+        if p[2] != "smd":
+            exp["NPTH" if p[2] == "np_thru_hole" else "PTH"][(round(X - ax, 2), round(ay - Y, 2), float(get(p, "drill")[1]))] += 1
+        if p[2] != "np_thru_hole" and p[1]:
+            n = get(p, "net")
+            strati = "FB" if p[2] == "thru_hole" else "F"
+            pads.append((f"{ref(f)}.{p[1]}", n[-1] if n else f"libera {ref(f)}.{p[1]}", X - ax, ay - Y, strati))
 for v in getall(pcb, "via"):
     x, y = map(float, get(v, "at")[1:3])
     exp["PTH"][(round(x - ax, 2), round(ay - y, 2), float(get(v, "drill")[1]))] += 1
@@ -74,6 +83,36 @@ for k in exp:
     chk(sum(got.values()) == sum(exp[k].values()) and not miss, f"{k}: attesi {sum(exp[k].values())}, trovati {sum(got.values())}, fuori posto {miss[:5]}")
     chk(min(q[2] for q in got) >= 0.3 and max(q[2] for q in got) <= 6.3, f"{k}: diametro fuori limite")
     chk(all(0 < q[0] < W and 0 < q[1] < H for q in got), f"{k}: fori fuori dalla scheda")
+from gerber_reti import confronta
+pth = [(x, y) for (x, y, _), n in drill(rd("PTH.drl")).items()]
+
+
+def reti(f, b, t=""):
+    e, n = confronta(f, b, pth, pads, W, H)
+    if not t:
+        print(f"  reti ricostruite dal rame: {len({p[1] for p in pads})} attese, {n} trovate, {len(pads)} piazzole")
+        errors.extend(e)
+    return e
+
+
+gf, gb = rd("F_Cu.gtl"), rd("B_Cu.gbl")
+reti(gf, gb)
+if "--negativi" in sys.argv:                        # un corto e un'interruzione aggiunti ai gerber: devono essere trovati
+    a = next(p for p in pads if p[0] == "J10.2"); c = next(p for p in pads if p[0] == "J10.1")
+    ap = re.search(r"%ADD(\d+)C,0\.[3-9]\d*\*%", gf).group(1)
+    xy = lambda p: f"X{round(p[2] * 1e6)}Y{round(p[3] * 1e6)}"
+    corto = gf.replace("M02*", f"D{ap}*\n{xy(a)}D02*\n{xy(c)}D01*\nM02*")
+    w4 = re.search(r"%ADD(\d+)C,0\.400000\*%", gb).group(1)
+    cur, righe = None, []
+    for ln in gb.splitlines():                       # via tutte le piste disegnate con quell'apertura
+        if m := re.fullmatch(r"D(\d+)\*", ln):
+            cur = m.group(1)
+        righe.append(ln.replace("D01*", "D02*") if cur == w4 and ln.startswith(("X", "Y")) else ln)
+    taglio = "\n".join(righe)
+    for nome, e, k in (("corto BAT_P-BAT_N", reti(corto, gb, "x"), "corto"), ("piste da 0,4 mm tolte dal retro", reti(gf, taglio, "x"), "interrotta")):
+        t = any(k in m for m in e)
+        print(f"  prova negativa: {nome}: {'trovato' if t else 'NON TROVATO'}")
+        chk(t, f"prova negativa non trovata: {nome}")
 print(f"contorno {size[0]} x {size[1]} mm chiuso, errori {len(errors)}")
 for e in errors:
     print("ERRORE:", e)

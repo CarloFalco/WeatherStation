@@ -1,0 +1,4 @@
+(version 1)
+(rule "GND lontano dal negativo della cella"
+  (condition "(A.NetName == '/BAT_N' || A.NetName == '/BAT_M' || A.NetName == '/P_N') && B.Type == 'Zone' && B.NetName == 'GND'")
+  (constraint clearance (min 2mm)))

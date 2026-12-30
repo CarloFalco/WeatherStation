@@ -215,6 +215,20 @@ def gen_rfm95():
     (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
 
 
+def gen_bivio():
+    """0805 a mano la cui piazzola 1 si sovrappone a quella di un secondo resistore (R48 e R49): ingombro tagliato a meta' della piazzola comune."""
+    fp = parse((SHARE / "footprints/Resistor_SMD.pretty/R_0805_2012Metric_Pad1.20x1.40mm_HandSolder.kicad_mod").read_text(encoding="utf8"))
+    name = "R_0805_2012Metric_HandSolder_Bivio"
+    allarga(fp, name, 0, 0, 0)
+    for k in ("fp_line", "fp_rect", "fp_poly"):
+        for g in getall(fp, k):
+            if get(g, "layer")[1] == "F.CrtYd":
+                for q in [c for c in g if isinstance(c, list) and c[0] in ("start", "end")] + getall(get(g, "pts") or [], "xy"):
+                    if float(q[1]) < -1:
+                        q[1] = "-0.98"
+    (PRETTY / f"{name}.kicad_mod").write_text(dump(fp) + "\n", encoding="utf8", newline="\n")
+
+
 def allarga(fp, name, shift, extra, cy):
     """Rinomina il footprint e allunga le piazzole laterali verso l'esterno; allarga l'ingombro (courtyard) di cy."""
     fp[1] = Q(name)
@@ -295,5 +309,5 @@ def gen_ssop10():
 
 if __name__ == "__main__":
     PRETTY.mkdir(parents=True, exist_ok=True)
-    gen_symbols(); gen_devkit(); gen_rfm95(); gen_rj(); gen_tp(); gen_morsetto(2); gen_morsetto(4); gen_ssop10()
+    gen_symbols(); gen_devkit(); gen_rfm95(); gen_bivio(); gen_rj(); gen_tp(); gen_morsetto(2); gen_morsetto(4); gen_ssop10()
     print("librerie locali generate in", HW / "lib")

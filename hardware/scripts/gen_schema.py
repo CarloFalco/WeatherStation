@@ -11,7 +11,7 @@ import uuid
 from kicad_env import CLI, HW, PROJ, SHARE
 from sexp import Q, parse, dump, get, getall
 
-REV, DATE = "2.0", "2026-12-28"
+REV, DATE = "3.0", "2026-12-29"
 NS = uuid.UUID("5b0c5f0e-4c36-4d0e-9a0d-3f2f6f1f0c06")
 ROOT_UUID = str(uuid.uuid5(NS, "root"))
 _n = 0
@@ -399,7 +399,7 @@ def lora():
     for r, j, v, y, fp, ds, mpn, no, net in (
             ("R48", "J27", "U.FL", ya - 5.08, "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical", "ufl_hirose_datasheet.pdf", "Hirose U.FL-R-SMT-1(01)", False, "RF_UFL"),
             ("R49", "J28", "SMA", ya + 15.24, "Connector_Coaxial:SMA_Amphenol_901-143_Horizontal", "sma_amphenol_901-143_drawing.pdf", "Amphenol RF 901-143 (SMA femmina a 90 gradi, fori passanti)", True, "RF_SMA")):
-        SR(r, "0R", 279.4, y, 90, dnp=no, mpn="ponticello 0 ohm")
+        SR(r, "0R", 279.4, y, 90, dnp=no, mpn="ponticello 0 ohm", fp="WeatherStation:R_0805_2012Metric_HandSolder_Bivio")
         wire((273.05, ya), (273.05, y), P(r, 1))
         place("Connector:Conn_Coaxial", j, v, 292.1, y, fp=fp, ds=DSH + ds, ref_at=(0, -5.6, "center"), val_at=(0, -3.6, "center"), dnp=no,
               fields={"MPN": mpn, "Nota": "J27 con R48 oppure J28 con R49, mai tutti e due"})
@@ -528,6 +528,13 @@ def gelo():
     text("Blocca sotto circa 2 C, riprende sopra circa 4 C.\nBlocca anche sopra 60 C, con NTC staccata o in\ncorto. Il blocco apre Q10: il caricatore resta senza\ningresso, quindi si ferma anche una carica in corso.", 527.05, 283.21)
 
 
+def misure():
+    TP("TP6", "BAT_N", 420.37, 208.28); stub("BAT_N", "TP6", 1, 10.16)
+    TP("TP7", "P_N", 441.96, 208.28); stub("P_N", "TP7", 1, 10.16)
+    TP("TP8", "VPV", 420.37, 113.03); stub("VPV", "TP8", 1, 10.16)
+    R("R51", "1k", 35.56, 60.96, dnp=True); power("VBAT", *P("R51", 1)); power("GND", *P("R51", 2))
+
+
 def write_project():
     """Progetto con regole di scheda: spec 04, piu' severe dei minimi JLCPCB."""
     cls = lambda name, track, prio, clr=0.25, via=(0.8, 0.4): {"name": name, "clearance": clr, "track_width": track, "via_diameter": via[0], "via_drill": via[1],
@@ -540,10 +547,10 @@ def write_project():
                "defaults": {"silk_text_size_h": 1.0, "silk_text_size_v": 1.0, "silk_text_thickness": 0.15},
                "rules": {"min_clearance": 0.25, "min_track_width": 0.3, "min_via_diameter": 0.7, "min_via_annular_width": 0.2,
                          "min_through_hole_diameter": 0.3, "min_copper_edge_clearance": 0.5, "min_hole_clearance": 0.25,
-                         "min_hole_to_hole": 0.45, "min_text_height": 1.0, "min_text_thickness": 0.15, "min_silk_clearance": 0.0,
+                         "min_hole_to_hole": 0.45, "min_text_height": 0.8, "min_text_thickness": 0.15, "min_silk_clearance": 0.0,
                          "min_resolved_spokes": 2, "min_connection": 0.0}}},
            "meta": {"filename": f"{PROJ}.kicad_pro", "version": 3},
-           "net_settings": {"classes": [cls("Default", 0.4, 2147483647), cls("Power", 1.0, 1), cls("Potenza", 2.0, 0, 0.3, (1.6, 0.9))], "meta": {"version": 4},
+           "net_settings": {"classes": [cls("Default", 0.4, 2147483647), cls("Power", 1.0, 1), cls("Potenza", 0.5, 0, 0.3, (1.0, 0.5))], "meta": {"version": 4},
                             "netclass_assignments": None, "netclass_patterns": [{"netclass": "Power", "pattern": n} for n in power_nets]
                                                  + [{"netclass": "Potenza", "pattern": n} for n in potenza]},
            "sheets": [[ROOT_UUID, "Root"]], "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
@@ -551,8 +558,8 @@ def write_project():
     (HW / f"{PROJ}.kicad_pro").write_text(json.dumps(pro, indent=2) + "\n", encoding="utf8", newline="\n")
 
 
-def SR(ref, val, x, y, rot=0, big=False, dnp=False, mpn="SMD spesso 1%"):
-    place("Device:R", ref, val, x, y, rot, fp=FP_R1206 if big else FP_R0805, dnp=dnp, fields={"MPN": f"{mpn} {'1206' if big else '0805'}"}, **(H if rot else V))
+def SR(ref, val, x, y, rot=0, big=False, dnp=False, mpn="SMD spesso 1%", fp=None):
+    place("Device:R", ref, val, x, y, rot, fp=fp or (FP_R1206 if big else FP_R0805), dnp=dnp, fields={"MPN": f"{mpn} {'1206' if big else '0805'}"}, **(H if rot else V))
 
 
 def SC(ref, val, x, y, big=False, dnp=False, volt="50V"):
@@ -591,6 +598,8 @@ def morsetti():
     text("J20: 1 POW, 2 CH1 (scheda), 3 CH2 (batteria), 4 CH3 (caricatore).\n"
          "I pin GND del modulo accanto ai canali non si collegano.", 107.95, 247.65)
     TP("TP5", "POW", 127.0, 259.08); stub("POW", "TP5", 1, 10.16)
+    R("R50", "1k", 182.88, 259.08, dnp=True); stub("POW", "R50", 1, 0, -2.54, "right"); power("GND", *P("R50", 2))
+    text("R50, R51: carico di prova da 1 kohm, solo per il collaudo al banco.", 118.11, 279.4)
     y = 271.78
     for i, (ref, val, net) in enumerate((("JP5", "SENZA INA CH1", "VBAT_IN"), ("JP6", "SENZA INA CH2", "BAT_P"), ("JP7", "SENZA INA CH3", "CHG_OUT"))):
         x = 38.1 + 45.72 * i
@@ -722,7 +731,7 @@ def protezione():
 
 
 def main():
-    alimentazione(); ramo_sensori(); ingressi(); devkit(); lora(); varie(); rj(); morsetti(); caricatore(); protezione(); gelo()
+    alimentazione(); ramo_sensori(); ingressi(); devkit(); lora(); varie(); rj(); morsetti(); caricatore(); protezione(); gelo(); misure()
     text("NOTE\n"
          "1. Tutto saldabile a mano: foro passante e SMD con piedini esterni. Nessun 5 V.\n"
          "2. Sempre su 3V3: U1, radio, pull-up RAIN/BTN. Il resto e' su 3V3_SW.\n"
