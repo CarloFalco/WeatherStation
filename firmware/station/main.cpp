@@ -391,14 +391,16 @@ bool measure(protocol::Telemetry &t) {
     }
     runPhase(Phase::Soil, [&] {  // both ADC inputs
         float soil = 0.0f;
-        const int raw = drivers::readSoilRaw(pins::SOIL_ADC);
-        LOG("bus %d, soil raw %d, vbat %.2f\n", bus_ok, raw, static_cast<double>(t.vbat.value));
-        if (logic::soilPercent(raw, c.soil_raw_dry, c.soil_raw_wet, c.soil_raw_min, soil)) {
+        const drivers::AnalogReading probe = drivers::readAnalog(pins::SOIL_ADC);
+        LOG("bus %d, soil adc %d raw %d, vbat %.2f\n", bus_ok, probe.ok, probe.raw,
+            static_cast<double>(t.vbat.value));
+        if (probe.ok && logic::soilPercent(probe.raw, c.soil_raw_dry, c.soil_raw_wet, c.soil_raw_min, soil)) {
             t.soil.set(soil);
         }
         const drivers::AnalogReading panel = drivers::readAnalog(pins::VPAN_ADC);
         float decivolts = 0.0f;
-        if (logic::panelDecivolts(panel.raw, panel.millivolts, pins::VPAN_DIVIDER, decivolts)) {
+        if (panel.ok && panel.calibrated &&
+            logic::panelDecivolts(panel.raw, panel.millivolts, pins::VPAN_DIVIDER, decivolts)) {
             t.vp.set(decivolts);
         }
     });

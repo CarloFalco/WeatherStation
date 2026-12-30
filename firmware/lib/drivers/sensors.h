@@ -29,20 +29,26 @@ bool startIna3221();
 /// Wait (bounded) for a complete averaged conversion and read it.
 bool readIna3221(Ina3221Reading &out);
 
+/// One averaged reading of an analog input.
+struct AnalogReading {
+    bool ok = false;             ///< Every conversion succeeded.
+    int raw = 0;                 ///< 12 bits.
+    bool calibrated = false;     ///< The chip has calibration data.
+    int millivolts = 0;          ///< At the pin; valid if calibrated.
+};
+
 /**
  * @brief Prepare an analog input with a high-impedance source: no pulls, no output, one discarded
  *        conversion. The 100 nF at the pin then has the whole settling time to recover.
  */
 void prepareAnalog(int pin);
 
-/// Average of 16 conversions, raw and in calibrated millivolts at the pin.
-struct AnalogReading {
-    int raw;
-    int millivolts;
-};
+/**
+ * @brief Average of 32 conversions without the extremes.
+ *
+ * ESP-IDF driver and not analogRead(): the Arduino core returns 0 when the ADC fails, which cannot be
+ * told from a real 0 V (a panel at night).
+ */
 AnalogReading readAnalog(int pin);
-
-/// Average of 32 raw 12-bit ADC samples without the extremes.
-int readSoilRaw(int pin);
 
 }  // namespace drivers

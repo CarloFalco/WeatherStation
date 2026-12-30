@@ -223,6 +223,20 @@ void test_panel_voltage_out_of_range_is_omitted() {
     TEST_ASSERT_FALSE(lastFrame().vp.present);
 }
 
+/// R1: a failed conversion is not a panel at night, nor a dry soil.
+void test_adc_faults_omit_the_fields() {
+    for (int fault = 0; fault < 3; ++fault) {
+        powerOn();
+        board.adc_init_fails = fault == 0;
+        board.adc_read_fails = fault == 1;
+        board.adc_uncalibrated = fault == 2;
+        cycle();
+        TEST_ASSERT_FALSE(lastFrame().vp.present);
+        TEST_ASSERT_EQUAL(fault == 2, lastFrame().soil.present);  // needs no calibration
+        TEST_ASSERT_TRUE(lastFrame().vbat.present);
+    }
+}
+
 void test_low_battery() {
     setBattery(3.2f);
     cycle(1 * kSec);
@@ -825,6 +839,7 @@ int main(int, char **) {
     RUN_TEST(test_period_is_fixed);
     RUN_TEST(test_charging);
     RUN_TEST(test_panel_voltage_out_of_range_is_omitted);
+    RUN_TEST(test_adc_faults_omit_the_fields);
     RUN_TEST(test_low_battery);
     RUN_TEST(test_bme280_goes_silent_at_any_point);
     RUN_TEST(test_bme280_status_bits_never_clear);

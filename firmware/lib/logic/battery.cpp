@@ -62,14 +62,22 @@ float ina3221CurrentMa(uint16_t reg, float shunt_mohm) {
     return microvolts / shunt_mohm;  // uV / mOhm = mA
 }
 
+namespace {
+/// Full scale of the 13-bit shunt registers: 7FF8h, or its negative.
+bool saturated(uint16_t reg) {
+    const int counts = static_cast<int16_t>(reg) / 8;
+    return counts >= 4095 || counts <= -4095;
+}
+}  // namespace
+
 PowerValues powerFromIna3221(const uint16_t (&shunt)[3], const uint16_t (&bus)[3], float shunt_mohm) {
     constexpr float kConnectedV = 1.0f;  // every CHx sits at the battery voltage, or near it
     PowerValues p;
     p.vbat = ina3221BusVolts(bus[1]);
     p.vbat_ok = p.vbat > kConnectedV;
-    p.ibat_ok = p.vbat_ok;
-    p.iload_ok = ina3221BusVolts(bus[0]) > kConnectedV;
-    p.ipan_ok = ina3221BusVolts(bus[2]) > kConnectedV;
+    p.ibat_ok = p.vbat_ok && !saturated(shunt[1]);
+    p.iload_ok = ina3221BusVolts(bus[0]) > kConnectedV && !saturated(shunt[0]);
+    p.ipan_ok = ina3221BusVolts(bus[2]) > kConnectedV && !saturated(shunt[2]);
     p.iload = ina3221CurrentMa(shunt[0], shunt_mohm);
     p.ibat = ina3221CurrentMa(shunt[1], shunt_mohm);
     p.ipan = -ina3221CurrentMa(shunt[2], shunt_mohm);

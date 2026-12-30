@@ -2,6 +2,8 @@
 /// @brief Rain, wind, soil, battery and debounce.
 #include <unity.h>
 
+#include <initializer_list>
+
 #include "battery.h"
 #include "bme280_math.h"
 #include "debounce.h"
@@ -190,6 +192,25 @@ void test_power_signs() {
     TEST_ASSERT_TRUE(!p.vbat_ok && !p.ibat_ok && p.iload_ok && p.ipan_ok);
 }
 
+/// R3: a shunt register at full scale is not a current of 1638 mA.
+void test_saturated_shunt_is_omitted() {
+    const uint16_t bus[3] = {500 * 8, 500 * 8, 500 * 8};
+    for (const uint16_t full : {uint16_t{0x7FF8}, uint16_t{0x8000}, uint16_t{0x8008}}) {
+        for (int ch = 0; ch < 3; ++ch) {
+            uint16_t shunt[3] = {80, 80, 80};
+            shunt[ch] = full;
+            const logic::PowerValues p = logic::powerFromIna3221(shunt, bus, 100.0f);
+            TEST_ASSERT_EQUAL(ch != 0, p.iload_ok);
+            TEST_ASSERT_EQUAL(ch != 1, p.ibat_ok);
+            TEST_ASSERT_EQUAL(ch != 2, p.ipan_ok);
+            TEST_ASSERT_TRUE(p.vbat_ok);  // the voltage is still good
+        }
+    }
+    const uint16_t almost[3] = {0x7FF0, 0x7FF0, 0x8010};
+    const logic::PowerValues p = logic::powerFromIna3221(almost, bus, 100.0f);
+    TEST_ASSERT_TRUE(p.iload_ok && p.ibat_ok && p.ipan_ok);
+}
+
 void test_panel_voltage() {
     constexpr float k = 112.0f / 12.0f;  // divider of the PCB, pins::VPAN_DIVIDER
     float dv = -1.0f;
@@ -376,6 +397,7 @@ int main(int, char **) {
     RUN_TEST(test_ina3221_conversion);
     RUN_TEST(test_battery_memory);
     RUN_TEST(test_power_signs);
+    RUN_TEST(test_saturated_shunt_is_omitted);
     RUN_TEST(test_panel_voltage);
     RUN_TEST(test_bme280_reference_values);
     RUN_TEST(test_bme280_invalid_data);

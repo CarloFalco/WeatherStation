@@ -109,7 +109,7 @@ Letto a ogni accensione o reset (non ai risvegli dal deep sleep). `;` e `#` iniz
 | sensors | `north_offset_deg` | 0 | -360-360 | angolo letto con la banderuola verso Nord |
 | sensors | `wind_dir_invert` | 0 | 0-1 | 1 se l'angolo cala girando in senso orario |
 | sensors | `anemo_pullup` | internal | internal, external | vedi "Pull-up dell'anemometro" |
-| sensors | `soil_raw_dry`, `soil_raw_wet` | 3000, 1300 | 1-4094 | letture ADC in aria e in acqua (log "soil raw") |
+| sensors | `soil_raw_dry`, `soil_raw_wet` | 3000, 1300 | 1-4094 | letture ADC in aria e in acqua (nel log, `soil adc 1 raw ...`) |
 | sensors | `soil_raw_min` | 200 | 0-4094 | sotto questa lettura la sonda è assente e `soil` viene omesso; deve stare sotto entrambe le tarature |
 | sensors | `shunt_mohm` | 100 | 1-1000 | |
 | radio | tutte | spec 03 | banda 868,0-868,6 MHz, max 14 dBm | la base usa i valori fissi della spec: non cambiarli da soli |

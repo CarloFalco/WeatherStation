@@ -21,6 +21,3 @@ int digitalRead(int pin);
 void delay(uint32_t ms);
 void delayMicroseconds(uint32_t us);
 uint32_t millis();
-int analogRead(int pin);
-uint32_t analogReadMilliVolts(int pin);
-inline void analogReadResolution(int) {}

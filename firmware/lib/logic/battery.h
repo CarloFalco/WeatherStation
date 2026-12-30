@@ -56,6 +56,9 @@ struct PowerValues {
  * POW, joined to the battery by the jumper) and if the CH2 wire is missing (the shunt ties IN- to
  * POW). CH1 and CH3 would add the drop of the load or read the charger if their shunt opened.
  *
+ * A shunt register at full scale (+-163.8 mV) means a current beyond the range, or a broken shunt:
+ * the value is unknown and is left out.
+ *
  * @param shunt,bus  Raw registers, index 0 = CH1. A channel below 1 V is not connected.
  */
 PowerValues powerFromIna3221(const uint16_t (&shunt)[3], const uint16_t (&bus)[3], float shunt_mohm);

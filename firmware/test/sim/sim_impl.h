@@ -7,6 +7,7 @@
 #include <RadioLib.h>
 #include <Wire.h>
 #include <driver/rtc_io.h>
+#include <esp_adc/adc_cali_scheme.h>
 #include <esp_random.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
@@ -131,16 +132,44 @@ int digitalRead(int pin) {
     sim::advance(1);
     return board.pin[pin].level ? HIGH : LOW;
 }
-uint32_t analogReadMilliVolts(int pin) {
-    sim::maybeHang(sim::kHangAdc);
-    sim::advance(50);
-    const float mv = pin == pins::VPAN_ADC ? board.panel_v * 1000.0f / pins::VPAN_DIVIDER : 0.0f;
-    return static_cast<uint32_t>(mv < 3300.0f ? mv : 3300.0f);
+esp_err_t adc_oneshot_new_unit(const adc_oneshot_unit_init_cfg_t *, adc_oneshot_unit_handle_t *out) {
+    static int unit;
+    *out = &unit;
+    return ESP_OK;
 }
-int analogRead(int pin) {
+esp_err_t adc_oneshot_io_to_channel(int pin, adc_unit_t *unit, adc_channel_t *channel) {
+    *unit = ADC_UNIT_1;
+    *channel = static_cast<adc_channel_t>(pin);  // ESP32-C6: ADC1_CHn is GPIOn
+    return pin <= 6 ? ESP_OK : ESP_FAIL;
+}
+esp_err_t adc_oneshot_config_channel(adc_oneshot_unit_handle_t, adc_channel_t, const adc_oneshot_chan_cfg_t *) {
+    return board.adc_init_fails ? ESP_FAIL : ESP_OK;
+}
+static adc_channel_t adc_last_channel;
+esp_err_t adc_oneshot_read(adc_oneshot_unit_handle_t, adc_channel_t channel, int *raw) {
     sim::maybeHang(sim::kHangAdc);
     sim::advance(50);
-    return pin == pins::SOIL_ADC ? board.soil_raw : static_cast<int>(analogReadMilliVolts(pin) * 4095 / 3300);
+    adc_last_channel = channel;
+    if (board.adc_read_fails) {
+        return ESP_FAIL;
+    }
+    const float counts = board.panel_v / pins::VPAN_DIVIDER * 4095.0f / 3.3f;
+    *raw = channel == pins::SOIL_ADC ? board.soil_raw : static_cast<int>(counts < 4095.0f ? counts : 4095.0f);
+    return ESP_OK;
+}
+esp_err_t adc_cali_create_scheme_curve_fitting(const adc_cali_curve_fitting_config_t *cfg, adc_cali_handle_t *out) {
+    static int channel;
+    channel = static_cast<int>(cfg->chan);
+    *out = &channel;
+    return ESP_OK;
+}
+esp_err_t adc_cali_delete_scheme_curve_fitting(adc_cali_handle_t) { return ESP_OK; }
+esp_err_t adc_cali_raw_to_voltage(adc_cali_handle_t calibration, int raw, int *millivolts) {
+    *millivolts = (raw * 3300 + 2047) / 4095;
+    if (*calibration != static_cast<int>(adc_last_channel)) {
+        *millivolts += 100;  // the calibration of another channel gives a wrong voltage
+    }
+    return board.adc_uncalibrated ? ESP_FAIL : ESP_OK;
 }
 uint32_t esp_random() {
     static uint32_t x = 2463534242u;
